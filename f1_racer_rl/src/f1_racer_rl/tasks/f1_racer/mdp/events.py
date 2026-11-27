@@ -85,6 +85,20 @@ class CarEvents:
         zero_vel = torch.zeros((num_resets, 6), device=asset.device)
         asset.write_root_velocity_to_sim_index(root_velocity=zero_vel, env_ids=actual_env_ids)
 
+    @staticmethod
+    def randomize_lighting(
+        env: ManagerBasedEnv,
+        env_ids: torch.Tensor | slice,
+        dome_intensity_range: tuple[float, float],
+        sun_intensity_range: tuple[float, float],
+        dome_cfg: SceneEntityCfg = SceneEntityCfg("dome_light"),
+        sun_cfg: SceneEntityCfg = SceneEntityCfg("sun_light"),
+    ) -> None:
+        """Resample dome and sun intensity. The lights are global, so every env sees the change."""
+        for cfg, (low, high) in ((dome_cfg, dome_intensity_range), (sun_cfg, sun_intensity_range)):
+            value = float(torch.empty(1).uniform_(low, high))
+            env.scene[cfg.name].prim.GetAttribute("inputs:intensity").Set(value)
+
 
 # Direct functional aliases for compatibility
 reset_car_pose_on_track = CarEvents.reset_pose_on_track

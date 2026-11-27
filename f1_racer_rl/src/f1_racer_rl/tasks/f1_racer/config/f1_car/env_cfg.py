@@ -20,6 +20,7 @@ from isaaclab.physics import PhysxAutoCfg
 from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.sensors import TiledCameraCfg
 from isaaclab.utils import configclass
+from isaaclab.utils.noise import GaussianNoiseCfg
 from isaaclab_ov.physics import OvPhysxCfg
 from isaaclab_physx.physics import PhysxCfg
 
@@ -139,8 +140,10 @@ class ObservationsCfg:
     class PolicyCfg(ObsGroup):
         """Observations for policy (Actor: vision-extracted track errors + vehicle dynamics)."""
 
+        # noise stands in for detector error the sim does not produce (blur, worn paint, glare)
         vision_state = ObsTerm(
             func=mdp.CarObservations.vision_track_state,
+            noise=GaussianNoiseCfg(std=0.02),
             params={
                 "sensor_cfg": SceneEntityCfg("camera"),
                 "asset_cfg": SceneEntityCfg("robot", joint_names=["Knuckle__Upright__Front_.*"]),
@@ -148,7 +151,7 @@ class ObservationsCfg:
         )
 
         def __post_init__(self) -> None:
-            self.enable_corruption = False
+            self.enable_corruption = True
             self.concatenate_terms = True
 
     @configclass
@@ -177,9 +180,9 @@ class EventCfg:
         func=mdp.CarEvents.reset_pose_on_track,
         mode="reset",
         params={
-            "random_start_point": False,
-            "lateral_range": 0.0,
-            "yaw_noise_range": 0.0,
+            "random_start_point": True,  # any point on the lap, so no corner is seen more than others
+            "lateral_range": 0.2,  # m off the centreline (half width 0.6, wheels at +/-0.14)
+            "yaw_noise_range": 0.15,  # rad (~9 deg) off the track direction
             "asset_cfg": SceneEntityCfg("robot"),
         },
     )
@@ -193,6 +196,42 @@ class EventCfg:
             "position_range": (0.0, 0.0),
             "velocity_range": (0.0, 0.0),
         },
+    )
+
+    # --- Domain randomization: the policy must not depend on one exact car or one exact light ---
+
+    # Tyre grip, once per env at startup (ground: static 2.5 / dynamic 2.0)
+    wheel_friction = EventTerm(
+        func=mdp.randomize_rigid_body_material,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names=".*"),
+            "static_friction_range": (1.6, 2.6),
+            "dynamic_friction_range": (1.3, 2.1),
+            "restitution_range": (0.0, 0.0),
+            "num_buckets": 64,
+            "make_consistent": True,
+        },
+    )
+
+    # Chassis mass +/-15% (battery, sensors), inertia rescaled with it
+    chassis_mass = EventTerm(
+        func=mdp.randomize_rigid_body_mass,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names="Chassis"),
+            "mass_distribution_params": (0.85, 1.15),
+            "operation": "scale",
+        },
+    )
+
+    # Light level changes what the yellow mask sees; global lights, so resample on a timer
+    lighting = EventTerm(
+        func=mdp.CarEvents.randomize_lighting,
+        mode="interval",
+        interval_range_s=(5.0, 15.0),
+        is_global_time=True,
+        params={"dome_intensity_range": (350.0, 900.0), "sun_intensity_range": (500.0, 1500.0)},
     )
 
 

@@ -66,6 +66,14 @@ class LeatherbackDriveAction(ActionTerm):
             self.num_envs, len(self._right_wheel_ids), device=self.device
         )
 
+        # Latency: slot 0 holds the newest action, slot k the action from k control steps ago
+        self._action_history = torch.zeros(
+            self.num_envs, self.cfg.max_delay_steps + 1, self.action_dim, device=self.device
+        )
+        self._delay = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
+        self._env_index = torch.arange(self.num_envs, device=self.device)
+        self._reset_delay(slice(None))
+
     @property
     def action_dim(self) -> int:
         return 2  # [steering, throttle]
@@ -89,7 +97,10 @@ class LeatherbackDriveAction(ActionTerm):
     def process_actions(self, actions: torch.Tensor):
         self._prev_raw_actions[:] = self._raw_actions
         self._raw_actions[:] = actions
-        self._processed_actions = torch.clamp(actions, -1.0, 1.0)
+        self._action_history = torch.roll(self._action_history, shifts=1, dims=1)
+        self._action_history[:, 0] = actions
+        delayed = self._action_history[self._env_index, self._delay]
+        self._processed_actions = torch.clamp(delayed, -1.0, 1.0)
 
         steer_action = self._processed_actions[:, 0:1]  # [-1.0, 1.0]
         throttle_action = self._processed_actions[:, 1:2]  # [-1.0, 1.0]
@@ -142,7 +153,15 @@ class LeatherbackDriveAction(ActionTerm):
             target=self._right_wheel_targets, joint_ids=self._right_wheel_ids
         )
 
+    def _reset_delay(self, env_ids: torch.Tensor | slice) -> None:
+        """Pick each reset env's latency and clear its action history."""
+        count = self.num_envs if isinstance(env_ids, slice) else len(env_ids)
+        self._delay[env_ids] = torch.randint(0, self.cfg.max_delay_steps + 1, (count,), device=self.device)
+        # the car spawns stopped and straight: steer 0, throttle -1 (= min_speed), not 0 (= half speed)
+        self._action_history[env_ids] = torch.tensor([0.0, -1.0], device=self.device)
+
     def reset(self, env_ids: torch.Tensor | None = None):
+        self._reset_delay(slice(None) if env_ids is None else env_ids)
         if env_ids is None:
             self._raw_actions.zero_()
             self._prev_raw_actions.zero_()
@@ -165,6 +184,9 @@ class LeatherbackDriveActionCfg(ActionTermCfg):
 
     max_steer_angle: float = 0.45
     """Maximum front knuckle steering angle in radians (default: ~25.8 deg)."""
+
+    max_delay_steps: int = 2
+    """Max action latency in control steps, sampled per env at reset (2 steps = 67 ms at 30 Hz)."""
 
     steer_trim: float = -0.00065
     """Fine steering trim offset in radians to guarantee dead-straight tracking."""
