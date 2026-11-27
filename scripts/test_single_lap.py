@@ -26,7 +26,7 @@ from isaaclab.app import AppLauncher
 # 1. Parse CLI arguments BEFORE launching simulation
 parser = argparse.ArgumentParser(description="Single Lap Evaluation on New Track.")
 parser.add_argument(
-    "--track_type", type=str, default="organic", choices=["organic", "wavy_circle", "circuit"], help="Track type."
+    "--track_type", type=str, default="organic", choices=["organic", "wavy_circle", "circuit", "f1"], help="Track type."
 )
 parser.add_argument("--seed", type=int, default=123, help="Procedural seed for track geometry.")
 parser.add_argument("--radius", type=float, default=13.0, help="Base radius of track in meters.")
