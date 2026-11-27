@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>8 · The PPO clip</title><link rel="stylesheet" href="assets/course.css"></head><body><main>
+<h1>8 · The PPO clip</h1><p class="sub">The four cases of the clipped objective, the value clip, and the entropy term.</p><nav id="nav"></nav>
+<section><h2>The surrogate can be gamed<span class="sl">the problem</span></h2>
+<div class="split"><div><p class="lead">Maximising E[r·A] with 20 gradient steps has an obvious exploit: for a sample with A &gt; 0, keep raising r without limit. The objective grows forever, while the real policy drifts far outside the region where the old advantages mean anything.</p>
+<p>PPO's answer is one line: stop rewarding the ratio once it has moved enough.</p></div><div><div class='eq'>L<sup>CLIP</sup> = E[ min( r·A ,  clip(r, 1−ε, 1+ε)·A ) ]          ε = clip_param = 0.2</div></div></div>
+</section>
+<section><h2>The four cases<span class="sl">derivation</span></h2>
+<div class="split"><div><p>Per sample, the min of the clipped and unclipped terms gives four situations. Gradient means: this sample still pushes the policy.</p><div class="scroll"><table class="props"><tr><th>advantage</th><th>ratio</th><th>which term is smaller</th><th>gradient</th></tr><tr><td>A &gt; 0 (good action)</td><td>r &lt; 1 + ε</td><td>r·A</td><td><b class='ok'>yes</b>: raise its probability</td></tr><tr><td>A &gt; 0</td><td>r ≥ 1 + ε</td><td>(1+ε)·A, constant</td><td><b class='ko'>0</b>: already raised enough</td></tr><tr><td>A &lt; 0 (bad action)</td><td>r &gt; 1 − ε</td><td>r·A</td><td><b class='ok'>yes</b>: lower its probability</td></tr><tr><td>A &lt; 0</td><td>r ≤ 1 − ε</td><td>(1−ε)·A, constant</td><td><b class='ko'>0</b>: already lowered enough</td></tr></table></div></div><div><p>Two more facts hide in the min:</p>
+<ul><li><b>It is pessimistic.</b> A good action whose ratio <i>fell</i> (A &gt; 0, r &lt; 1 − ε) is not clipped: the loss still pulls it back up. The clip only removes gradients that would make the objective look <i>better</i>, never ones that repair damage.</li>
+<li><b>It is per sample.</b> No global constraint is solved. Samples that moved enough simply stop contributing; the rest keep training.</li></ul><div class="key"><b>To remember.</b> The clip does not forbid big changes. It removes the incentive to make them, sample by sample, inside one batch.</div></div></div>
+</section>
+<section><h2>Break it: drag the ratio<span class="sl">interactive</span></h2>
+<div class="split"><div><p>The objective of one sample as a function of its ratio r. Flat parts are where the gradient is zero.</p><div id="pr-clip"></div><p class='small'>Mini-PPO (page 11), 5 seeds: ε = 0.05 needs 13 iterations to reach return 130 (KL 0.0007 per update); ε = 0.2 needs 5; ε = 0.5 needs 4 but drives σ down to 0.035 and the KL to 0.044. Without clip and 20 epochs, one seed collapses to a return of 13.</p></div><div><div class='widget'><div class='ctl'><label>advantage <select id='ca'><option value='1'>A &gt; 0</option><option value='-1'>A &lt; 0</option></select></label><label>ε <input type="range" id="ce" min="0.05" max="0.5" step="0.01" value="0.2"><output id="ce-o"></output></label></div><div id='clip-c'></div><div class='read' id='clip-t'></div></div></div></div>
+</section>
+<section><h2>The value loss is clipped too<span class="sl">use_clipped_value_loss = True</span></h2>
+<div class="split"><div><p>The critic gets the same treatment: its new prediction may move at most ε away from the prediction made when the data was collected, unless that makes the loss smaller.</p><div class='eq'>V<sub>clip</sub> = V<sub>old</sub> + clip(V − V<sub>old</sub>, −ε, ε)
+value loss = max( (V − target)², (V<sub>clip</sub> − target)² )</div></div><div><p>Note the units: ε = 0.2 here is in <b>return units</b>, not a ratio. Your returns reach about 25 (page 1). A critic that is wrong by 5 can only move 0.2 per sample per update through the clipped branch, so value clipping slows the critic when rewards are large.</p><div class="why"><b>Why keep it anyway?</b> It stabilises the critic in the same way as the actor clip. If Loss/value stays high while the reward is fine, it is a candidate to turn off (use_clipped_value_loss = False) or to rescale the rewards.</div></div></div>
+</section>
+<section><h2>The entropy bonus and the total loss<span class="sl">what is minimised</span></h2>
+<div class="split"><div><div class='eq'>loss = surrogate_loss + value_loss_coef · value_loss − entropy_coef · entropy
+     = −L<sup>CLIP</sup>     + 1.0 · value_loss        − 0.008 · H(π)</div><p>The entropy of a Gaussian per action dimension is ½·ln(2πe·σ²): it only depends on σ. The bonus pushes σ up, against the surrogate that tends to shrink it once the policy is good. It is a brake on premature certainty.</p>
+<p>You can read σ straight from <code>Loss/entropy</code>. Your run starts at −0.369: two dimensions at σ = 0.2 give 2 × ½·ln(2πe·0.04) = −0.381. It ends at −5.43, about σ = 0.016 per dimension, matching <code>Policy/mean_std</code> = 0.019.</p></div><div><div class="why"><b>Why entropy_coef = 0.008?</b> Small enough that a good policy can still become precise (σ fell to 0.019), large enough to keep exploring early. In the mini-PPO, 0.05 keeps σ at 0.65 for good, far too noisy for a car.</div><div class="anchor"><b>In the project</b><ul style="margin:6px 0 0;padding-left:20px"><li><code>rsl_rl/algorithms/ppo.py:270</code>: surrogate = −A · ratio</li><li><code>rsl_rl/algorithms/ppo.py:271</code>: surrogate_clipped = −A · clamp(ratio, 1 − ε, 1 + ε)</li><li><code>rsl_rl/algorithms/ppo.py:274</code>: surrogate_loss = max(surrogate, surrogate_clipped).mean()  (max of negatives = min)</li><li><code>rsl_rl/algorithms/ppo.py:278</code>: value_clipped</li><li><code>rsl_rl/algorithms/ppo.py:285</code>: loss = surrogate + value_loss_coef·value_loss − entropy_coef·entropy</li><li><code>f1_racer_rl/src/f1_racer_rl/tasks/f1_racer/config/f1_car/agents/rsl_rl_ppo_cfg.py</code>: clip_param 0.2, entropy_coef 0.008, value_loss_coef 1.0</li></ul></div></div></div>
+</section>
+
+<div class="pn" id="pn"></div></main>
+<script src="assets/course.js"></script>
+<script>
+nav('08-clip');
+predict('pr-clip','A > 0 and the ratio has reached 1.25. What does this sample contribute to the next gradient step?',['a strong push up','nothing','a push back down'],1,
+ 'For A > 0 and r > 1 + ε the min selects the constant (1 + ε)·A: zero gradient. The sample has done its job; it is not pushed further and not pulled back either.');
+bind(['ca','ce'],v=>{ const A=+v.ca, e=v.ce, xs=[...Array(161).keys()].map(i=>i*0.0125);
+ const un=xs.map(r=>[r,r*A]), cl=xs.map(r=>[r,Math.min(r*A,Math.max(1-e,Math.min(1+e,r))*A)]);
+ chart('clip-c',[{pts:un,col:C.mut,dash:true,label:'r · A (unclipped)'},{pts:cl,col:C.acc,label:'L CLIP'}],{xmin:0,xmax:2,ymin:-2,ymax:2,xl:'ratio r',h:240,vlines:[{x:1-e,label:'1−ε',col:C.blue},{x:1,label:'1',col:C.mut},{x:1+e,label:'1+ε',col:C.blue}]});
+ $('clip-t').textContent = A>0 ? `A > 0: gradient for r < ${(1+e).toFixed(2)}, flat (zero gradient) beyond.\nThe left side is not clipped: a good action that became rarer is always pushed back.` : `A < 0: gradient for r > ${(1-e).toFixed(2)}, flat below.\nThe right side is not clipped: a bad action that became more likely is always pushed back down.`; });
+</script></body></html>

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>11 · Live mini-PPO</title><link rel="stylesheet" href="assets/course.css"></head><body><main>
+<h1>11 · Live mini-PPO</h1><p class="sub">A complete PPO, running in this page, on a one-dimensional lane-keeping car.</p><nav id="nav"></nav>
+<section><h2>A complete PPO in this page<span class="sl">what runs</span></h2>
+<div class="split"><div><p class="lead">Below is real PPO, not an animation: rollouts, GAE with time-out bootstrap, advantage normalisation, the clipped surrogate, epochs, mini-batches, gradient clipping and Adam, all in about 150 lines of JavaScript.</p>
+<p>The task is your track reduced to one dimension:</p>
+<ul><li>state: lateral offset y and heading error ψ;</li><li>action: steering in [−1, 1], with heading noise every step;</li><li>reward: the centering bell of your config (std 0.25);</li><li>off-track at |y| &gt; 0.46 m (terminated), time-out at 150 steps (truncated).</li></ul></div><div><p>Actor: μ = w<sub>y</sub>·y + w<sub>ψ</sub>·ψ + b, with a learned log σ. A good driver has <b>negative</b> gains: steer back when off-centre or misaligned. Critic: a quadratic in (y, ψ), refitted to the GAE return targets every iteration.</p>
+<p>Defaults: lr 0.02, ε 0.2, 5 epochs × 4 mini-batches, γ 0.99, λ 0.95, 2048 steps per iteration. Verified over 5 seeds: return 130 (of 150) after 5 iterations, 144 after 40, σ settles at 0.2, 2 % of samples clipped.</p></div></div>
+</section>
+<section><h2>Train it<span class="sl">live</span></h2>
+<div class="split"><div><div class='widget'><div class='ctl'><label>lr <input type="range" id="m-lr" min="0.001" max="0.1" step="0.001" value="0.02"><output id="m-lr-o"></output></label><label>ε (0 = no clip) <input type="range" id="m-clip" min="0" max="0.5" step="0.01" value="0.2"><output id="m-clip-o"></output></label><label>epochs <input type="range" id="m-ep" min="1" max="20" step="1" value="5"><output id="m-ep-o"></output></label><label>λ <input type="range" id="m-lam" min="0" max="1" step="0.05" value="0.95"><output id="m-lam-o"></output></label><label>entropy coef <input type="range" id="m-ent" min="0" max="0.1" step="0.005" value="0"><output id="m-ent-o"></output></label><label>seed <input type="range" id="m-seed" min="1" max="9" step="1" value="1"><output id="m-seed-o"></output></label><button id='m-go'>Train 60 iterations</button> <button id='m-stop'>Stop</button></div><div class='read' id='m-t'>press Train</div></div><div id="pr-m"></div></div><div><figure><div id="m-c"></div><figcaption>Mean episode return per iteration (max 150: 150 steps × reward 1)</figcaption></figure><figure><div id="m-s"></div><figcaption>Policy σ per iteration</figcaption></figure><figure><div id="m-r"></div><figcaption>One episode of the current policy, started at y = 0.2 m, ψ = 0.15 rad. Orange: the lines.</figcaption></figure></div></div>
+</section>
+<section><h2>What to try<span class="sl">experiments</span></h2>
+<div class="split"><div><div class="scroll"><table class="props"><tr><th>change</th><th>what you should see (5-seed means)</th></tr><tr><td>ε = 0</td><td>learns as fast, but σ collapses to 0.02: exploration is gone</td></tr><tr><td>ε = 0, epochs 20</td><td>return drops after the first iterations; one seed falls to 13</td></tr><tr><td>lr 0.002</td><td>needs ~21 iterations instead of 5</td></tr><tr><td>epochs 1</td><td>needs ~11 iterations</td></tr><tr><td>λ = 0</td><td>plateaus near 131; 11 % of samples clipped</td></tr><tr><td>entropy 0.05</td><td>σ stays near 0.65: a noisy driver forever</td></tr></table></div></div><div><div class="key"><b>To remember.</b> Every PPO knob trades speed of learning against stability. The clip is what lets you buy speed (more epochs, bigger lr) without paying with collapse.</div></div></div>
+</section>
+
+<div class="pn" id="pn"></div></main>
+<script src="assets/course.js"></script>
+<script>
+nav('11-mini-ppo');
+</script><script src="assets/minippo.js"></script><script>
+predict('pr-m','set ε = 0 (no clip) and train. What happens to σ?',['it stays near 0.5','it settles near 0.2 as with the clip','it collapses towards 0'],2,
+ 'Without the clip, 20 gradient steps per batch push σ down freely: the mean over 5 seeds ends at 0.018. With ε = 0.2 it settles near 0.2. Exploration dies, and on a harder task learning would stall.');
+let run=null, hist=[], timer=null, agent=null;
+function drawM(){ chart('m-c',[{pts:hist.map((h,i)=>[i,h.ret]),col:C.blue,dots:false}],{xmin:0,xmax:60,ymin:0,ymax:150,xl:'iteration',h:200});
+ chart('m-s',[{pts:hist.map((h,i)=>[i,h.std]),col:C.acc}],{xmin:0,xmax:60,ymin:0,ymax:0.8,xl:'iteration',h:160});
+ const tr=agent.rollout(7,true), W=720,H=170, X=k=>50+k/150*(W-70), Y=y=>H/2-y/0.6*(H/2-15);
+ let s=L([[50,Y(0.46)],[W-20,Y(0.46)]],{col:C.acc,sw:2})+L([[50,Y(-0.46)],[W-20,Y(-0.46)]],{col:C.acc,sw:2})+L([[50,Y(0)],[W-20,Y(0)]],{col:C.line,dash:true});
+ s+=L(tr.map((p,k)=>[X(k).toFixed(1),Y(p.y).toFixed(1)]),{col:C.blue,sw:2.5})+T(44,Y(0)+4,'0',{a:'end',size:11,col:C.mut})+T(W-20,H-2,`${tr.length-1} steps`,{a:'end',size:11,col:C.mut});
+ svg('m-r',W,H,s);
+ const h=hist[hist.length-1]; $('m-t').textContent=`iteration ${hist.length-1}: return ${h.ret.toFixed(1)}  episode length ${h.len.toFixed(0)}  σ ${h.std.toFixed(3)}\ngains w_y ${h.w[0].toFixed(2)}  w_ψ ${h.w[1].toFixed(2)}  b ${h.w[2].toFixed(2)}   clipped ${(100*h.clipFrac).toFixed(1)} %  KL ${h.kl.toFixed(4)}`; }
+function start(){ clearTimeout(timer); const g=id=>+$(id).value;
+ agent=MiniPPO.create({lr:g('m-lr'),clip:g('m-clip'),epochs:g('m-ep'),minibatches:4,lam:g('m-lam'),gamma:0.99,ent:g('m-ent'),std0:0.5,steps:2048,seed:g('m-seed')});
+ hist=[]; const tick=()=>{ hist.push(agent.iterate()); drawM(); if(hist.length<60) timer=setTimeout(tick,30); }; tick(); }
+['m-lr','m-clip','m-ep','m-lam','m-ent','m-seed'].forEach(id=>{ const f=()=>{ $(id+'-o').textContent=$(id).value; }; $(id).addEventListener('input',f); f(); });
+$('m-go').onclick=start; $('m-stop').onclick=()=>clearTimeout(timer);
+start();
+</script></body></html>

@@ -2,9 +2,9 @@
 const C = {fg:'#111', mut:'#4a5058', line:'#e4e1da', acc:'#e8590c', good:'#2f9e44', blue:'#1c7ed6', tint:'#fff4ec'};
 // [file, nav label, built]
 const PAGES = [['index','Home',1],['00-mdp','0 MDP',1],['01-return','1 Return',1],['02-value','2 Value',1],['03-policy','3 Policy',1],
-  ['04-gradient','4 Gradient',1],['05-baseline','5 Baseline',0],['06-gae','6 GAE',0],['07-trust','7 Trust region',0],['08-clip','8 Clip',0],
-  ['09-rslrl','9 rsl_rl',0],['10-networks','10 Networks',0],['11-mini-ppo','11 Mini-PPO',0],['12-read','12 Read data',0],
-  ['13-tune','13 Tune',0],['14-rewards','14 Rewards',0],['15-build','15 Build',0]];
+  ['04-gradient','4 Gradient',1],['05-baseline','5 Baseline',1],['06-gae','6 GAE',1],['07-trust','7 Trust region',1],['08-clip','8 Clip',1],
+  ['09-rslrl','9 rsl_rl',1],['10-networks','10 Networks',1],['11-mini-ppo','11 Mini-PPO',1],['12-read','12 Read data',1],
+  ['13-tune','13 Tune',1],['14-rewards','14 Rewards',1],['15-build','15 Build',1]];
 const $ = id => document.getElementById(id);
 
 function nav(current) {

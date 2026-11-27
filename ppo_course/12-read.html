@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12 · Reading the data</title><link rel="stylesheet" href="assets/course.css"></head><body><main>
+<h1>12 · Reading the data</h1><p class="sub">Every TensorBoard curve, in reading order, on your real run.</p><nav id="nav"></nav>
+<section><h2>Reading a run<span class="sl">method</span></h2>
+<div class="split"><div><p class="lead">TensorBoard shows about twenty curves. Read them in a fixed order, from "is the task solved" down to "is the optimiser healthy":</p>
+<ol><li><b>Outcome</b>: Train/mean_episode_length, Episode_Termination/*. Is the car surviving, and why do episodes end?</li>
+<li><b>Objective</b>: Train/mean_reward, Episode_Reward/*. Which terms earn and which cost?</li>
+<li><b>Policy</b>: Policy/mean_std, Loss/entropy. Is it still exploring, or certain?</li>
+<li><b>Optimiser</b>: Loss/learning_rate, Loss/value, Loss/surrogate. Is the update well-behaved?</li></ol></div><div><p>Your run <code>2026-11-25_01-11-15_wheel-limit_vision-memory_center-heading</code> (centering 3.5, heading 0.5, no progress term) is loaded below. Note the unit: <code>Episode_Reward/x</code> is the episode sum of term x divided by the episode length limit (40 s), so it is a <b>per-second</b> rate. Centering ends at 3.49 of a possible 3.5.</p><div class='read'>phase 1    0 – ~55   learn not to crash: off_track ≈ 1, episodes grow 43 → 720 steps
+phase 2  ~55 – 71    survive: off_track falls, time_out reaches 1 at iteration 71
+phase 3   71 – 238   refine: σ peak 0.28 → 0.019, value loss → 8e-5, reward → 151</div></div></div>
+</section>
+<section><h2>Explore the run<span class="sl">interactive</span></h2>
+<div class="split"><div><div class='widget'><div class='ctl'><label>curve <select id='tag'></select></label><label>compare with <select id='tag2'><option value=''>(none)</option></select></label></div><div id='run-c'></div><div class='read' id='run-t'></div></div><div id="pr-run"></div></div><div><div id='tag-help'></div></div></div>
+</section>
+<section><h2>Every tag<span class="sl">reference</span></h2>
+<div class="scroll"><table class="props"><tr><th>tag</th><th>meaning</th><th>healthy</th><th>alarm</th></tr><tr><td>Train/mean_reward</td><td>mean episode return (sum of reward × dt)</td><td>rises, then flat near the bound</td><td>flat from the start: reward too sparse or too small</td></tr><tr><td>Train/mean_episode_length</td><td>steps per episode (max 1200)</td><td>rises to 1200</td><td>stuck low: terminations dominate</td></tr><tr><td>Episode_Termination/off_track</td><td>fraction of ended episodes that hit a line</td><td>falls to 0</td><td>stays high: task too hard or observations broken</td></tr><tr><td>Episode_Termination/time_out</td><td>fraction ending at 40 s</td><td>rises to 1</td><td>0 while reward rises: the reward is earned by short episodes</td></tr><tr><td>Episode_Termination/rollover</td><td>fraction flipped</td><td>0</td><td>&gt; 0: speed or steering too aggressive (page 13)</td></tr><tr><td>Episode_Reward/&lt;term&gt;</td><td>per-second contribution of each term</td><td>main terms near weight × 1</td><td>a penalty dominating: weights mis-scaled</td></tr><tr><td>Policy/mean_std</td><td>σ averaged over actions</td><td>slow decrease</td><td>collapse in a few iterations, or growth</td></tr><tr><td>Loss/entropy</td><td>Σ ½ ln(2πe σ²)</td><td>follows σ</td><td>—</td></tr><tr><td>Loss/learning_rate</td><td>current lr of the KL servo</td><td>moves inside (1e-5, 1e-2)</td><td>pinned at 1e-5: every step overshoots the KL</td></tr><tr><td>Loss/value</td><td>critic regression loss</td><td>falls by orders of magnitude</td><td>grows: critic cannot follow, rescale rewards</td></tr><tr><td>Loss/surrogate</td><td>clipped policy loss</td><td>small, around 0, noisy</td><td>large and drifting: check advantages</td></tr></table></div>
+</section>
+
+<div class="pn" id="pn"></div></main>
+<script src="assets/run.js"></script><script src="assets/course.js"></script>
+<script>
+nav('12-read');
+const help={'Train/mean_reward':'Sum of all weighted terms over an episode. Upper bound here: (3.5 + 0.5) × 40 s = 160. The run ends at 151: the remaining 9 are the penalties and small centering errors.',
+ 'Train/mean_episode_length':'In steps (30 per second). 1200 = the full 40 s. It reaches 1200 at iteration 71 and stays.',
+ 'Episode_Termination/off_track':'Fraction of the episodes that ended in this iteration because a wheel reached the line. Near 1 early: every episode ends by crashing.',
+ 'Episode_Termination/time_out':'Fraction ending at 40 s. The mirror image of off_track here, because rollover and lap_completed never fire.',
+ 'Episode_Termination/lap_completed':'Always 0: its detector lived in a reward term that was removed, so it never fires.',
+ 'Episode_Termination/rollover':'Always 0 at 3 m/s on this track.',
+ 'Episode_Reward/centering':'Per-second rate, weight 3.5 in this run. 3.49 at the end: the car is almost exactly centred.',
+ 'Episode_Reward/heading':'cos(heading error) × 0.5 per second. 0.4997: aligned with the track.',
+ 'Episode_Reward/slow_speed':'Penalty below 1.5 m/s. Around −0.48 at iteration 50: the car first learned to survive by crawling, then sped up (−0.009 at the end).',
+ 'Episode_Reward/boundary':'Practically 0 all run long: it only acts in a 6 cm band before the line (page 14).',
+ 'Episode_Reward/steering_smoothness':'Penalty on knuckle angular velocity. It grows (more negative) while the car learns to steer actively, then eases.',
+ 'Episode_Reward/steering_rate':'Penalty on action changes. Small throughout.',
+ 'Policy/mean_std':'σ starts at the init_std 0.2, rises to 0.28 while the policy searches, then shrinks to 0.019 once the task is solved.',
+ 'Loss/entropy':'Follows σ: −0.37 at σ 0.2, −5.4 at σ 0.016 (page 8).',
+ 'Loss/learning_rate':'The KL servo of page 7. Up to the 1e-2 ceiling while far from good, down to 7.6e-5 at the end as σ shrinks.',
+ 'Loss/value':'Peaks at 7.1 when episodes suddenly get long (returns jump), then falls to 8e-5: the critic predicts the return almost exactly.',
+ 'Loss/surrogate':'Small and noisy around 0: normal. Its value is not a progress measure.'};
+const tags=Object.keys(RUN).sort(); $('tag').innerHTML=tags.map(t=>`<option${t=='Train/mean_reward'?' selected':''}>${t}</option>`).join(''); $('tag2').innerHTML+=tags.map(t=>`<option>${t}</option>`).join('');
+predict('pr-run','which curve tells you first that the task is solved?',['Train/mean_reward','Episode_Termination/time_out','Loss/value'],1,
+ 'time_out jumps to 1 at iteration 71: from then on no episode ends by a crash. The reward keeps creeping up for another 160 iterations, so it is a poor "done" signal; the value loss lags behind the policy.');
+bind(['tag','tag2'],v=>{ const s=[{pts:RUN[v.tag],col:C.blue,label:v.tag}];
+ if(v.tag2){ const a=RUN[v.tag].map(p=>p[1]), b=RUN[v.tag2].map(p=>p[1]), sa=Math.max(...a)-Math.min(...a)||1, sb=Math.max(...b)-Math.min(...b)||1, ma=Math.min(...a), mb=Math.min(...b);
+  s.push({pts:RUN[v.tag2].map(p=>[p[0],ma+(p[1]-mb)/sb*sa]),col:C.acc,dash:true,label:v.tag2+' (rescaled)'}); }
+ chart('run-c',s,{xl:'iteration',h:260,hover:true,log:v.tag=='Loss/learning_rate'||v.tag=='Loss/value',vlines:[{x:71,label:'solved',col:C.good}]});
+ const a=RUN[v.tag].map(p=>p[1]); $('run-t').textContent=`${v.tag}: first ${fmt(a[0])}   min ${fmt(Math.min(...a))}   max ${fmt(Math.max(...a))}   last ${fmt(a[a.length-1])}   (${a.length} iterations)`;
+ $('tag-help').innerHTML=`<div class="why"><b>${v.tag}</b><br>${help[v.tag]||''}</div>`; });
+</script></body></html>

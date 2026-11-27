@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>10 · Networks</title><link rel="stylesheet" href="assets/course.css"></head><body><main>
+<h1>10 · Networks</h1><p class="sub">Actor and critic sizes, the privileged critic, activations and input scale.</p><nav id="nav"></nav>
+<section><h2>Two networks, two jobs<span class="sl">actor and critic</span></h2>
+<div class="split"><div><p class="lead">The <b>actor</b> maps what the car sees to a Gaussian over actions (page 3). The <b>critic</b> maps the state to a value (page 2). They share nothing in your config: separate weights, separate inputs, separate gradient clipping.</p><div class="scroll"><table class="props"><tr><th></th><th>actor</th><th>critic</th></tr><tr><td>inputs</td><td>7: e_lat, e_heading, confidence, vx, vy, ωz, steer</td><td>8: privileged, exact track errors from the oracle</td></tr><tr><td>hidden</td><td>256 → 128 → 64</td><td>128 → 64 → 32</td></tr><tr><td>output</td><td>2 means (steer, throttle) + 2 log σ</td><td>1 value</td></tr><tr><td>weights</td><td>43 330 + 2</td><td>11 521</td></tr><tr><td>runs on the car</td><td>yes</td><td>no, training only</td></tr></table></div></div><div><figure><div id="net-fig"></div><figcaption>Asymmetric actor-critic: the actor only sees what a real car could measure; the critic sees ground truth.</figcaption></figure></div></div>
+</section>
+<section><h2>Why a privileged critic is allowed<span class="sl">asymmetric actor-critic</span></h2>
+<div class="split"><div><p>The policy gradient needs <i>some</i> baseline; page 5 proved any state-dependent b keeps it unbiased. Nothing says the baseline must use the actor's inputs. A critic that sees the exact lateral error predicts the return better, so advantages are less noisy, so the actor learns faster.</p>
+<p>The critic is thrown away after training. The deployed policy only needs the camera and the car's own sensors.</p></div><div><div class="why"><b>Why not give the actor the oracle too?</b> Then the actor would learn to rely on exact track errors that do not exist on a real car. The camera features are noisy and sometimes wrong; the actor must learn to drive with them. The DR noise on these features (page 15) makes that explicit.</div></div></div>
+</section>
+<section><h2>Width, depth, activation<span class="sl">the choices</span></h2>
+<div class="split"><div><p>Each layer computes h = act(W·x + b). Count: inputs × outputs + outputs per layer.</p><div class='read'>actor:  7·256+256 = 2 048
+        256·128+128 = 32 896
+        128·64+64 = 8 256
+        64·2+2 = 130          total 43 330
+critic: 8·128+128 + 128·64+64 + 64·32+32 + 32+1 = 11 521</div><p>Tiny by deep-learning standards; the task is low-dimensional. The cost of a step is dominated by camera rendering, not by these networks.</p></div><div><div class='widget'><div class='ctl'><label>activation <select id='act'><option>elu</option><option>relu</option><option>tanh</option></select></label></div><div id='act-c'></div></div><p><b>ELU</b> is smooth and lets small negative values through, so neurons do not "die" like ReLU units that get stuck at 0. Common choice for continuous control.</p></div></div>
+</section>
+<section><h2>Input scale matters<span class="sl">obs_normalization = False</span></h2>
+<div class="split"><div><p>A network learns fastest when its inputs are around ±1. Your actor inputs already are: e_lat is clipped to ±1, angles are in radians, speeds stay below 3 m/s, steer below 0.45 rad. That is why normalisation is off.</p>
+<p>If you add an input in other units (pixels, millimetres, wheel speeds in rad/s ≈ 60) turn <code>obs_normalization</code> on: rsl_rl then keeps a running mean and std and rescales every input.</p></div><div><div class="why"><b>Why the actor is bigger than the critic?</b> An unusual choice: most configs use a critic at least as large as the actor, because the value function is often the harder one to fit. Here the critic has clean privileged inputs, so it can be small. A test worth running: swap the sizes and compare the iteration at which time-out reaches 1.</div><div class="anchor"><b>In the project</b><ul style="margin:6px 0 0;padding-left:20px"><li><code>f1_racer_rl/src/f1_racer_rl/tasks/f1_racer/config/f1_car/agents/rsl_rl_ppo_cfg.py</code>: actor hidden_dims [256, 128, 64], critic [128, 64, 32], activation elu, obs_normalization False, init_std 0.2</li><li><code>f1_racer_rl/src/f1_racer_rl/tasks/f1_racer/mdp/observations.py:128</code>: actor input: cat(features, vx, vy, wz, steer) = 7 values</li><li><code>f1_racer_rl/src/f1_racer_rl/tasks/f1_racer/mdp/observations.py:54</code>: critic input: privileged_track_state</li></ul></div></div></div>
+</section>
+
+<div class="pn" id="pn"></div></main>
+<script src="assets/course.js"></script>
+<script>
+nav('10-networks');
+svg('net-fig',720,210, box(10,20,170,70,['camera → detector','e_lat, e_heading, conf'])+box(10,110,170,70,['oracle (sim only)','exact track errors'],{col:C.acc})+
+ box(260,20,190,70,['actor','256 → 128 → 64'],{col:C.blue})+box(260,110,190,70,['critic','128 → 64 → 32'],{col:C.mut})+
+ box(530,20,180,70,['steer, throttle','μ and σ'],{col:C.blue})+box(530,110,180,70,['V(s)','used for A only'],{col:C.mut})+
+ L([[180,55],[258,55]],{arrow:true})+L([[180,145],[258,145]],{col:C.acc,arrow:true})+L([[450,55],[528,55]],{col:C.blue,arrow:true})+L([[450,145],[528,145]],{arrow:true})+
+ L([[180,70],[230,70],[230,130],[258,130]],{dash:true,col:C.mut,arrow:true})+T(360,204,'the critic may also see vehicle state; the actor never sees the oracle',{size:11,col:C.mut}));
+bind(['act'],v=>{ const f={elu:x=>x>0?x:Math.exp(x)-1,relu:x=>Math.max(0,x),tanh:Math.tanh}[v.act], xs=[...Array(121).keys()].map(i=>-3+i*0.05);
+ chart('act-c',[{pts:xs.map(x=>[x,f(x)]),col:C.blue,label:v.act},{pts:xs.map(x=>[x,(f(x+1e-3)-f(x-1e-3))/2e-3]),col:C.acc,dash:true,label:'slope'}],{xmin:-3,xmax:3,ymin:-1.2,ymax:3,xl:'pre-activation',h:220}); });
+</script></body></html>

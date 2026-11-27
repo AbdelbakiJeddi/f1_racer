@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>13 · Tuning</title><link rel="stylesheet" href="assets/course.css"></head><body><main>
+<h1>13 · Tuning</h1><p class="sub">A protocol, a symptom table, and measured ablations you can rerun.</p><nav id="nav"></nav>
+<section><h2>A method, not a list of tricks<span class="sl">how to tune</span></h2>
+<div class="split"><div><p class="lead">Tuning by feel wastes days. A short protocol:</p>
+<ol><li><b>Fix the measure first.</b> Pick the curve that defines success (iteration at which time_out reaches 1, final lap time on unseen tracks) before changing anything.</li>
+<li><b>Diagnose before you change.</b> Read the run in the order of page 12; name the symptom.</li>
+<li><b>Change one thing.</b> Two changes at once cannot be told apart.</li>
+<li><b>Use at least 2–3 seeds.</b> In the mini-PPO a single seed can look broken or brilliant by chance.</li>
+<li><b>Change environment before algorithm.</b> Rewards, observations and terminations matter far more than PPO knobs, which are usually fine at their defaults.</li></ol></div><div><div class="key"><b>To remember.</b> Most failures are in the MDP (reward, observation, termination), not in PPO. Touch the algorithm last.</div></div></div>
+</section>
+<section><h2>Symptom → cause → fix<span class="sl">diagnosis table</span></h2>
+<div class="scroll"><table class="props"><tr><th>symptom (curves)</th><th>likely cause</th><th>try</th></tr><tr><td>reward flat, σ grows, episodes short</td><td>no useful signal: the reward does not distinguish better from worse early on</td><td>denser core reward (centering); check observation sign conventions</td></tr><tr><td>σ collapses in a few iterations, reward stalls</td><td>exploration lost too early</td><td>entropy_coef ↑ (0.008 → 0.01–0.02), init_std ↑, desired_kl ↓</td></tr><tr><td>learning_rate pinned at 1e-5</td><td>every update overshoots the KL</td><td>fewer epochs, larger batch, check reward scale</td></tr><tr><td>learning_rate pinned at 1e-2, slow progress</td><td>updates too timid</td><td>more epochs, desired_kl ↑ (0.01 → 0.02)</td></tr><tr><td>Loss/value grows or stays high</td><td>returns too large or changing too fast for the critic</td><td>rescale rewards, turn off value clipping, bigger critic</td></tr><tr><td>time_out = 1 but reward low, slow_speed negative</td><td>the car survives by crawling</td><td>raise progress / slow_speed weights, or min_speed</td></tr><tr><td>steering oscillates (steering_rate large)</td><td>high gain policy, or latency</td><td>steering_rate weight, action delay in DR, lower max_steer_rate</td></tr><tr><td>perfect on the training track, fails on another</td><td>memorised one track</td><td>random start point, random tracks, DR (page 15)</td></tr><tr><td>rollover &gt; 0</td><td>physics limit: pitch-up above ~3.4 m/s</td><td>max_speed 3.0 (measured with test_top_speed.py)</td></tr></table></div>
+</section>
+<section><h2>Break it: A/B test<span class="sl">interactive</span></h2>
+<div class="split"><div><p>Two mini-PPO configurations, 3 seeds each, same seeds for both. The thick line is the mean, the thin ones the seeds. Change one knob in B and look at the gap, and at the seed spread.</p><div class='widget'><div class='ctl'><b>B differs from the default in:</b><label>knob <select id='ab-k'><option value='clip'>ε</option><option value='lr'>lr</option><option value='epochs'>epochs</option><option value='lam'>λ</option><option value='ent'>entropy coef</option></select></label><label>value <input type="range" id="ab-v" min="0" max="1" step="0.01" value="0.05"><output id="ab-v-o"></output></label><button id='ab-go'>Run A vs B</button></div><div class='read' id='ab-t'></div></div></div><div><figure><div id="ab-c"></div><figcaption>Return per iteration. Blue: A (default). Orange: B.</figcaption></figure></div></div>
+</section>
+<section><h2>Ablations measured<span class="sl">mini-PPO, 5 seeds, 60 iterations</span></h2>
+<div class="scroll"><table class="props"><tr><th>config</th><th>iterations to return 130</th><th>final return</th><th>final σ</th><th>mean KL per update</th></tr><tr><td>default (lr .02, ε .2, 5 ep, λ .95)</td><td>5</td><td>144.1</td><td>0.205</td><td>0.0055</td></tr><tr><td>no clip</td><td>2–6</td><td>143.0</td><td>0.018</td><td>2.55</td></tr><tr><td>no clip, 20 epochs</td><td>1–4 then decline</td><td>100.4 (one seed 13)</td><td>0.018</td><td>12.0</td></tr><tr><td>20 epochs</td><td>5</td><td>144.1</td><td>0.288</td><td>0.0056</td></tr><tr><td>1 epoch</td><td>8–14</td><td>142.4</td><td>0.185</td><td>0.0042</td></tr><tr><td>lr 0.002</td><td>17–23</td><td>139.8</td><td>0.233</td><td>0.0038</td></tr><tr><td>lr 0.1</td><td>5–6</td><td>144.1</td><td>0.269</td><td>0.0072</td></tr><tr><td>λ 0</td><td>6–7</td><td>131.4</td><td>0.193</td><td>0.016</td></tr><tr><td>λ 1</td><td>5–6</td><td>144.0</td><td>0.193</td><td>0.0049</td></tr><tr><td>ε 0.05</td><td>10–15</td><td>143.3</td><td>0.430</td><td>0.0007</td></tr><tr><td>ε 0.5</td><td>3–4</td><td>143.8</td><td>0.035</td><td>0.044</td></tr><tr><td>entropy 0.05</td><td>5–6</td><td>143.7</td><td>0.649</td><td>0.0056</td></tr></table></div>
+</section>
+
+<div class="pn" id="pn"></div></main>
+<script src="assets/course.js"></script>
+<script>
+nav('13-tune');
+</script><script src="assets/minippo.js"></script><script>
+const base={lr:0.02,clip:0.2,epochs:5,minibatches:4,lam:0.95,gamma:0.99,ent:0,std0:0.5,steps:2048};
+const lim={clip:[0,0.5,0.01,0.05],lr:[0.001,0.1,0.001,0.002],epochs:[1,20,1,1],lam:[0,1,0.05,0],ent:[0,0.1,0.005,0.05]};
+function setK(){ const [a,b,s,d]=lim[$('ab-k').value], e=$('ab-v'); e.min=a; e.max=b; e.step=s; e.value=d; $('ab-v-o').textContent=d; }
+$('ab-k').onchange=setK; $('ab-v').oninput=()=>$('ab-v-o').textContent=$('ab-v').value; setK();
+function runAB(){ const k=$('ab-k').value, v=+$('ab-v').value, N=40, curves={A:[],B:[]};
+ for(const [name,o] of [['A',base],['B',{...base,[k]:v}]]) for(let sd=1;sd<=3;sd++){ const a=MiniPPO.create({...o,seed:sd}); const c=[]; for(let i=0;i<N;i++) c.push([i,a.iterate().ret]); curves[name].push(c); }
+ const mean=cs=>cs[0].map((_,i)=>[i,cs.reduce((s,c)=>s+c[i][1],0)/cs.length]);
+ const ser=[...curves.A.map(c=>({pts:c,col:'#a5c8ee'})),...curves.B.map(c=>({pts:c,col:'#f5b28c'})),{pts:mean(curves.A),col:C.blue,label:'A default'},{pts:mean(curves.B),col:C.acc,label:`B ${k} = ${v}`}];
+ chart('ab-c',ser,{xmin:0,xmax:N-1,ymin:0,ymax:150,xl:'iteration',h:240});
+ const fin=cs=>cs.map(c=>c.slice(-10).reduce((s,p)=>s+p[1],0)/10);
+ const fa=fin(curves.A), fb=fin(curves.B), m=a=>a.reduce((s,x)=>s+x,0)/a.length;
+ $('ab-t').textContent=`final return (last 10 iterations)\nA: ${fa.map(x=>x.toFixed(1)).join(' / ')}   mean ${m(fa).toFixed(1)}\nB: ${fb.map(x=>x.toFixed(1)).join(' / ')}   mean ${m(fb).toFixed(1)}`; }
+$('ab-go').onclick=runAB; runAB();
+</script></body></html>

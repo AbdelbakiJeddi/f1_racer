@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>7 · Trust region</title><link rel="stylesheet" href="assets/course.css"></head><body><main>
+<h1>7 · Trust region</h1><p class="sub">Reusing a batch for many steps: importance ratios, KL, and the adaptive learning rate.</p><nav id="nav"></nav>
+<section><h2>One gradient step per batch is wasteful<span class="sl">the problem</span></h2>
+<div class="split"><div><p class="lead">Collecting a batch costs real simulation time: 4096 samples, 64 steps × 64 envs, with camera rendering. REINFORCE uses them for <b>one</b> gradient step and throws them away.</p>
+<p>Taking several steps on the same batch is tempting. But after the first step the policy has changed, and the samples now come from an <b>older</b> policy. The plain gradient formula assumed the samples come from the policy being improved.</p></div><div><div class='read'>rsl_rl, your config:
+  4096 samples × 5 epochs ÷ 4 mini-batches
+  = 20 gradient steps on each batch
+  steps 2 … 20 all use data from an older policy</div></div></div>
+</section>
+<section><h2>Importance sampling<span class="sl">derivation</span></h2>
+<div class="split"><div><p>We want the average advantage under the <b>new</b> policy, but only have samples from the <b>old</b> one. Reweight each sample by how much more (or less) likely the new policy makes it:</p><div class='eq'>E<sub>a∼π<sub>new</sub></sub>[ A ] = ∫ π<sub>new</sub>(a)·A da
+             = ∫ π<sub>old</sub>(a) · (π<sub>new</sub>(a)/π<sub>old</sub>(a)) · A da
+             = E<sub>a∼π<sub>old</sub></sub>[ r(a)·A ]</div><p>with the <b>probability ratio</b></p><div class='eq'>r(a) = π<sub>new</sub>(a|s) / π<sub>old</sub>(a|s) = exp( log π<sub>new</sub> − log π<sub>old</sub> )</div><p>r = 1: no change for this action. r = 1.3: the new policy picks it 30 % more often.</p></div><div><p>The <b>surrogate objective</b> L(θ) = E<sub>old</sub>[ r·A ] can be maximised with many gradient steps on one batch. At θ = θ<sub>old</sub>, r = 1 and ∇r = ∇log π, so its gradient is exactly the policy gradient of page 5. Away from θ<sub>old</sub> it is only an approximation:</p>
+<ul><li>the advantages were measured for the <b>old</b> policy;</li><li>where π<sub>old</sub> is small, r can explode and one sample dominates.</li></ul>
+<p>So the surrogate is only trustworthy in a small region around the old policy: the <b>trust region</b>.</p></div></div>
+</section>
+<section><h2>Break it: move the policy<span class="sl">interactive</span></h2>
+<div class="split"><div><p>Old policy: your initial Gaussian, mean 0, σ = 0.2. Shift the new mean and change its σ. The figure shows both densities, the ratio r(a) and the region where r leaves [0.8, 1.2], the PPO clip range of page 8.</p><div id="pr-kl"></div><div class='eq'>KL(π<sub>old</sub> ‖ π<sub>new</sub>) = ln(σ<sub>n</sub>/σ<sub>o</sub>) + (σ<sub>o</sub>² + (μ<sub>o</sub>−μ<sub>n</sub>)²) / (2σ<sub>n</sub>²) − ½</div></div><div><div class='widget'><div class='ctl'><label>mean shift <input type="range" id="kd" min="-0.2" max="0.2" step="0.005" value="0.03"><output id="kd-o"></output></label><label>σ new / σ old <input type="range" id="ks" min="0.5" max="1.5" step="0.01" value="1"><output id="ks-o"></output></label></div><div id='kl-c'></div><div class='read' id='kl-t'></div></div></div></div>
+</section>
+<section><h2>Measuring distance: KL divergence<span class="sl">a ruler for policies</span></h2>
+<div class="split"><div><p>Parameter distance is meaningless (a tiny weight change can flip the policy). What matters is how different the <b>action distributions</b> are. The standard ruler is the Kullback–Leibler divergence: 0 for identical policies, growing with the difference.</p>
+<p>For your Gaussian with σ = 0.2, a pure mean shift Δ gives KL = Δ²/(2σ²). So <code>desired_kl = 0.01</code> means a mean shift of about <b>0.028</b> per action dimension per iteration: 0.7° of steering (0.028 × 0.45 rad).</p></div><div><p><b>TRPO</b> (the predecessor) solves "maximise the surrogate subject to KL ≤ δ" with second-order optimisation: exact but expensive. <b>PPO</b> replaces the hard constraint by two cheap tools:</p>
+<ul><li>the <b>clip</b> in the loss (page 8), per sample;</li><li>an <b>adaptive learning rate</b> driven by the measured KL, per mini-batch.</li></ul></div></div>
+</section>
+<section><h2>The adaptive learning rate<span class="sl">schedule = adaptive</span></h2>
+<div class="split"><div><p>After every mini-batch rsl_rl measures the mean KL between the policy before and after the step and adjusts the learning rate:</p><div class="scroll"><table class="props"><tr><th>measured KL</th><th>action</th><th>your values</th></tr><tr><td>&gt; 2 × desired_kl</td><td>lr ÷ 1.5 (floor 1e-5)</td><td>KL &gt; 0.02</td></tr><tr><td>&lt; desired_kl / 2</td><td>lr × 1.5 (ceiling 1e-2)</td><td>KL &lt; 0.005</td></tr><tr><td>in between</td><td>keep</td><td>0.005 – 0.02</td></tr></table></div><p>The learning rate is therefore not a fixed choice but a <b>servo on policy change</b>. <code>learning_rate = 5e-4</code> is only its starting point.</p></div><div><p>Your logged run: lr started at 4.4e-5, rose to the 1e-2 ceiling while the policy was far from good, then fell to 7.6e-5 as σ shrank from 0.2 to 0.019. A smaller σ makes the same mean shift a bigger KL (Δ²/2σ²), so the servo has to slow down.</p><div class="why"><b>Why desired_kl = 0.01?</b> It is the standard value for locomotion-style tasks in rsl_rl. Larger (0.02–0.05) learns faster but risks collapse; smaller (0.005) is safer and slower. In the mini-PPO without clip, the mean KL per update is 2.55, 460 times the clipped run's 0.0055.</div><div class="anchor"><b>In the project</b><ul style="margin:6px 0 0;padding-left:20px"><li><code>rsl_rl/algorithms/ppo.py:241</code>: KL computed from old and new μ, σ when schedule == adaptive</li><li><code>rsl_rl/algorithms/ppo.py:253</code>: kl > 2·desired_kl → lr / 1.5, floor 1e-5</li><li><code>rsl_rl/algorithms/ppo.py:255</code>: kl < desired_kl / 2 → lr × 1.5, ceiling 1e-2</li><li><code>f1_racer_rl/src/f1_racer_rl/tasks/f1_racer/config/f1_car/agents/rsl_rl_ppo_cfg.py</code>: schedule='adaptive', desired_kl=0.01, learning_rate=5e-4</li></ul></div></div></div>
+</section>
+
+<div class="pn" id="pn"></div></main>
+<script src="assets/course.js"></script>
+<script>
+nav('07-trust');
+predict('pr-kl','new mean shifted by +0.03 (σ unchanged). How many sampled actions fall outside the clip range [0.8, 1.2]?',['almost none','about 18 %','more than half'],1,
+ 'A shift of 0.03 is small in KL (0.011) but the ratio r(a) = exp(Δ(a − μ)/σ² − Δ²/2σ²) grows linearly in the exponent with a: about 18 % of the old policy\'s samples already have r outside [0.8, 1.2] (verified, 400 000 draws). Those are the samples the clip will stop pushing.');
+bind(['kd','ks'],v=>{ const so=0.2, mn=v.kd, sn=so*v.ks, pdf=(a,m,s)=>Math.exp(-((a-m)**2)/(2*s*s))/(s*Math.sqrt(2*Math.PI));
+ const xs=[...Array(161).keys()].map(i=>-0.8+i*0.01);
+ const po=xs.map(a=>[a,pdf(a,0,so)]), pn=xs.map(a=>[a,pdf(a,mn,sn)]), rr=xs.map(a=>[a,Math.min(3,pdf(a,mn,sn)/pdf(a,0,so))]);
+ chart('kl-c',[{pts:po,col:C.mut,label:'old π (σ 0.2)'},{pts:pn,col:C.blue,label:'new π'},{pts:rr.map(([a,r])=>[a,r*1.0]),col:C.acc,label:'ratio r(a), capped at 3',dash:true}],{xmin:-0.8,xmax:0.8,ymin:0,ymax:3,xl:'action a',h:240,vlines:[{x:-0.4,label:'',col:C.line},{x:0.4,label:'',col:C.line}]});
+ const kl=Math.log(sn/so)+(so*so+mn*mn)/(2*sn*sn)-0.5; let out=0; const N=20000; for(let i=0;i<N;i++){ const a=so*randn(), r=pdf(a,mn,sn)/pdf(a,0,so); if(r<0.8||r>1.2) out++; }
+ $('kl-t').textContent=`KL = ${kl.toFixed(4)}   (desired_kl 0.01: ${kl>0.02?'lr would be divided by 1.5':kl<0.005?'lr would be multiplied by 1.5':'lr kept'})\nold-policy samples with r outside [0.8, 1.2]: ${(100*out/N).toFixed(1)} %`; });
+</script></body></html>

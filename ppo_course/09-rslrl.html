@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>9 · PPO in rsl_rl</title><link rel="stylesheet" href="assets/course.css"></head><body><main>
+<h1>9 · PPO in rsl_rl</h1><p class="sub">One iteration end to end: batch arithmetic, epochs, mini-batches, gradient clipping.</p><nav id="nav"></nav>
+<section><h2>One iteration, end to end<span class="sl">the loop</span></h2>
+<div class="split"><div><p class="lead">Pages 0–8 gave every piece. Here they run in order. One <b>iteration</b> of <code>OnPolicyRunner</code> = collect, estimate, update.</p>
+<p>Step through it. Each box is one stage; the caption says what happens and with which of your parameters.</p></div><div><div id='it-tl'></div><div id='it-f'></div></div></div>
+</section>
+<section><h2>The batch arithmetic<span class="sl">your numbers</span></h2>
+<div class="split"><div><p>Change the sizes and see what one iteration contains. Defaults are your config.</p><div class='widget'><div class='ctl'><label>num_envs <input type="range" id="ne" min="8" max="512" step="8" value="64"><output id="ne-o"></output></label><label>num_steps_per_env <input type="range" id="ns" min="16" max="256" step="8" value="64"><output id="ns-o"></output></label><label>num_mini_batches <input type="range" id="nm" min="1" max="16" step="1" value="4"><output id="nm-o"></output></label><label>num_learning_epochs <input type="range" id="nep" min="1" max="10" step="1" value="5"><output id="nep-o"></output></label></div><div class='read' id='ba-t'></div></div></div><div><p>Things to read in it:</p>
+<ul><li><b>Batch size</b> = envs × steps. More samples, less gradient noise (page 4), but each iteration takes longer.</li>
+<li><b>Steps per env</b> sets how far GAE can look with real rewards before bootstrapping. 64 steps = 2.1 s, longer than the 0.56 s GAE horizon, so it is enough.</li>
+<li><b>Gradient steps</b> = epochs × mini-batches. More reuse of each sample, more drift from the data's policy; the clip and the KL servo keep it in check.</li></ul><p>Your logged run reached time-out on every episode at iteration 71: 71 × 4096 = 291 k samples, about 2.7 hours of simulated driving.</p></div></div>
+</section>
+<section><h2>Mini-batches and epochs<span class="sl">why both</span></h2>
+<div class="split"><div><p>An <b>epoch</b> is one pass over the whole batch. Each epoch shuffles the 4096 samples and cuts them into <code>num_mini_batches</code> pieces; each piece gives one gradient step.</p>
+<ul><li>Mini-batches give several cheap, slightly noisy steps instead of one exact one: faster progress per batch.</li>
+<li>Epochs reuse the data again. The first epoch is almost plain policy gradient (r ≈ 1); later epochs are where the clip starts to bite.</li></ul></div><div><div class="why"><b>Why 5 epochs × 4 mini-batches?</b> Standard for rsl_rl locomotion. In the mini-PPO (5 seeds): 1 epoch needs 11 iterations to reach a return of 130 instead of 5; 20 epochs with the clip are as good as 5, while 20 epochs without it collapse one seed to 13. The clip is what makes data reuse safe.</div></div></div>
+</section>
+<section><h2>Gradient clipping<span class="sl">max_grad_norm = 1.0</span></h2>
+<div class="split"><div><p>Before each optimiser step, if the gradient vector is longer than 1.0 it is scaled down to length 1.0. The direction is kept, only the step size is capped.</p>
+<p>It protects against the rare mini-batch with a huge advantage (a crash that the critic did not expect) moving the network a lot in one step. Actor and critic are clipped separately.</p></div><div><div class="anchor"><b>In the project</b><ul style="margin:6px 0 0;padding-left:20px"><li><code>rsl_rl/algorithms/ppo.py:166</code>: compute_returns: GAE over the rollout (page 6)</li><li><code>rsl_rl/algorithms/ppo.py:191</code>: advantage normalisation</li><li><code>rsl_rl/algorithms/ppo.py:210</code>: for batch in generator: epochs × mini-batches</li><li><code>rsl_rl/algorithms/ppo.py:241</code>: KL check and learning-rate servo (page 7)</li><li><code>rsl_rl/algorithms/ppo.py:285</code>: total loss (page 8)</li><li><code>rsl_rl/algorithms/ppo.py:309</code>: clip_grad_norm_(actor, max_grad_norm)</li><li><code>f1_racer_rl/src/f1_racer_rl/tasks/f1_racer/config/f1_car/agents/rsl_rl_ppo_cfg.py</code>: num_steps_per_env 64, num_learning_epochs 5, num_mini_batches 4, max_grad_norm 1.0</li></ul></div></div></div>
+</section>
+
+<div class="pn" id="pn"></div></main>
+<script src="assets/course.js"></script>
+<script>
+nav('09-rslrl');
+const st=[['collect','64 envs × 64 steps with the current policy: obs, action, log π, V, reward, done, time-out. Time-outs get r += γ·V (page 6).'],
+ ['bootstrap','V of the observation after the last step, for every env: the future beyond the rollout.'],
+ ['GAE','backward loop: δ, then A = δ + γλ·A_next, return target = A + V. γ 0.99, λ 0.95.'],
+ ['normalise','A ← (A − mean) / std over all 4096 samples.'],
+ ['epoch loop','5 times: shuffle, cut into 4 mini-batches of 1024.'],
+ ['mini-batch','new log π and V on the old samples; ratio r = exp(new − old log π); KL between old and new Gaussians.'],
+ ['lr servo','KL > 0.02 → lr / 1.5; KL < 0.005 → lr × 1.5 (bounds 1e-5 … 1e-2).'],
+ ['loss','clipped surrogate (ε 0.2) + 1.0 × clipped value loss − 0.008 × entropy.'],
+ ['step','backprop, clip gradient norm to 1.0 per network, Adam step. Back to mini-batch until 20 steps are done.'],
+ ['log','means of the losses, lr, σ, episode stats → TensorBoard. Next iteration.']];
+const it=timeline('it-tl',()=>st.length,k=>{ let s=''; st.forEach(([n],i)=>{ const x=10+(i%5)*142, y=i<5?20:120; s+=box(x,y,128,64,[n],{col:i==k?C.acc:i<k?C.good:C.mut,fill:i==k?C.tint:'#fff'}); });
+ s+=L([[700,52],[712,52],[712,100],[80,100],[80,118]],{col:C.mut,arrow:true})+L([[364,184],[364,200],[80,200],[80,186]],{col:C.mut,dash:true,arrow:true})+T(222,214,'repeated for 5 epochs × 4 mini-batches = 20 steps',{size:11,col:C.mut});
+ svg('it-f',720,222,s); return '<b>'+st[k][0]+'</b>: '+st[k][1]; },{ms:900});
+it.reset();
+bind(['ne','ns','nm','nep'],v=>{ const B=v.ne*v.ns, mb=Math.floor(B/v.nm), g=v.nm*v.nep;
+ $('ba-t').textContent=`batch            ${B} samples\nmini-batch       ${mb} samples\ngradient steps   ${g} per iteration\ndriving per env  ${(v.ns/30).toFixed(2)} s per iteration (30 Hz)\nsim time / iter  ${(B/30/60).toFixed(1)} min of driving in total\n600 iterations   ${(600*B/1e6).toFixed(2)} M samples = ${(600*B/30/3600).toFixed(1)} h of driving`; });
+</script></body></html>

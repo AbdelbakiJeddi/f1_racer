@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>5 · Baseline and advantage</title><link rel="stylesheet" href="assets/course.css"></head><body><main>
+<h1>5 · Baseline and advantage</h1><p class="sub">Judge each action against what was expected: unbiased, and far less noisy.</p><nav id="nav"></nav>
+<section><h2>Every action gets pushed the same way<span class="sl">the problem</span></h2>
+<div class="split"><div><p class="lead">In the toy problem of page 4 every reward is negative: R = −(a − a*)² ≤ 0. So REINFORCE <i>lowers</i> the probability of every action it samples, the good ones too. Only the amounts differ.</p>
+<p>The update still points the right way <b>on average</b>, but each single estimate is dominated by "everything was bad". That is where the 50 % wrong-sign steps at batch size 1 come from.</p>
+<p>The fix is to judge each action against what was <b>expected</b>, not against zero.</p></div><div><div class='read'>μ = 0.6, a* = 0.1, σ = 0.2      expected reward E[R] = −0.29
+  sample a = 0.45   R = −0.12   R − E[R] = +0.17   → make more likely
+  sample a = 0.80   R = −0.49   R − E[R] = −0.20   → make less likely
+without a baseline both get 'make less likely'</div></div></div>
+</section>
+<section><h2>Subtracting a baseline is free<span class="sl">derivation</span></h2>
+<div class="split"><div><p>Replace R by R − b, where b does not depend on the action. The gradient estimate becomes (R − b)·∇log π(a). Its average changes by:</p><div class='eq'>E[ b·∇log π(a) ] = b · ∫ π(a)·∇log π(a) da
+                 = b · ∫ ∇π(a) da          (log-derivative trick, page 4)
+                 = b · ∇ ∫ π(a) da
+                 = b · ∇ 1 = 0</div><p>Probabilities always sum to 1, so their gradient sums to 0. Any b that does not depend on a leaves the average gradient <b>unchanged</b>: no bias.</p>
+<p>It does change the <b>variance</b>. The best constant is close to the average reward: then R − b is small, positive for better-than-usual actions, negative for worse ones.</p></div><div><figure><div id="bl-fig"></div><figcaption>Same three samples, judged against 0 (left) and against the expected reward (right). Only the right one tells good from bad.</figcaption></figure><div class="why"><b>Why b must not depend on a?</b> If b used the action, the integral above would not factor out b and the proof breaks: the gradient would be biased. b may depend on the <b>state</b> though, which is exactly what V(s) does.</div></div></div>
+</section>
+<section><h2>Break it: measure the variance<span class="sl">interactive</span></h2>
+<div class="split"><div><p>The same toy, frozen at μ = 0.6. Each click draws 2000 gradient estimates with the chosen batch size and baseline, and plots their spread. The true gradient is −1.0.</p><div id="pr-bl"></div><p class='small'>Verified with 200 000 draws, batch 1: no baseline sd 2.36 and 50 % wrong sign; b = E[R] sd 1.54 and 7.6 %; b = −1.0 sd 3.49 and 49 %, worse than no baseline. Batch 8 without baseline: sd 0.84, 6.6 %.</p></div><div><div class='widget'><div class='ctl'><label>baseline <select id='blm'><option value='0'>none (b = 0)</option><option value='1'>b = E[R] = −0.29</option><option value='2'>b = −1.0 (bad guess)</option></select></label><label>batch size <input type="range" id="blb" min="1" max="64" step="1" value="1"><output id="blb-o"></output></label></div><div id='bl-h'></div><div class='read' id='bl-t'></div></div></div></div><div class="key"><b>To remember.</b> A baseline never biases the gradient and can cut its noise a lot. A bad baseline (far from the average reward) helps less, and can even hurt.</div>
+</section>
+<section><h2>From baseline to advantage<span class="sl">the key quantity</span></h2>
+<div class="split"><div><p>In a real episode the expected future reward depends on where the car is. The natural state-dependent baseline is the value V(s) from page 2:</p><div class='eq'>A(s<sub>t</sub>, a<sub>t</sub>) = G<sub>t</sub> − V(s<sub>t</sub>)        estimated advantage
+          ≈ Q(s<sub>t</sub>,a<sub>t</sub>) − V(s<sub>t</sub>)</div><p>Read it as a question to the critic: <b>did this action do better than the policy usually does from here?</b></p>
+<ul><li>A &gt; 0: better than usual, make it more likely.</li><li>A &lt; 0: worse than usual, make it less likely.</li><li>A ≈ 0: as expected, leave it.</li></ul></div><div><div class='eq'>policy gradient = E[ A(s,a) · ∇log π(a|s) ]</div><p>A position near the line has a low V. A correcting steer there gets a positive advantage even if its reward is small, because it did better than the low expectation. Raw rewards cannot express that.</p><div class="why"><b>Why the critic matters so much?</b> The advantage is only as good as V. A wrong critic gives wrong signs to many actions. This is why a privileged critic (page 2) and a well-fitted value loss pay off directly in actor learning speed.</div></div></div>
+</section>
+<section><h2>Normalising the advantages<span class="sl">rsl_rl detail</span></h2>
+<div class="split"><div><p>After computing all advantages of one batch, rsl_rl rescales them to mean 0 and standard deviation 1:</p><div class='eq'>A ← (A − mean(A)) / (std(A) + 1e-8)</div><p>Two effects:</p><ul><li><b>Scale-free.</b> Multiply every reward by 10 and the update is the same. The learning rate keeps one meaning whatever your reward weights are.</li>
+<li><b>Half up, half down.</b> About half the samples are pushed up and half down in every batch, a batch-level baseline on top of V.</li></ul></div><div><div class="anchor"><b>In the project</b><ul style="margin:6px 0 0;padding-left:20px"><li><code>rsl_rl/algorithms/ppo.py:188</code>: advantages = returns − values</li><li><code>rsl_rl/algorithms/ppo.py:190</code>: normalised over the whole batch (normalize_advantage_per_mini_batch = False)</li><li><code>f1_racer_rl/src/f1_racer_rl/tasks/f1_racer/config/f1_car/agents/rsl_rl_ppo_cfg.py</code>: no override: the default batch-level normalisation is used</li></ul></div><details><summary>Deep dive: the optimal constant baseline</summary><p>Minimising the variance of (R − b)·g with g = ∇log π gives b* = E[R·g²] / E[g²], a reward average weighted by how strongly each sample pushes the gradient. In practice E[R] (or V(s)) is close enough and much simpler to learn.</p></details></div></div>
+</section>
+
+<div class="pn" id="pn"></div></main>
+<script src="assets/course.js"></script>
+<script>
+nav('05-baseline');
+svg('bl-fig',720,170,(()=>{ let s=''; const pts=[[0.45,-0.12],[0.80,-0.49],[0.6,-0.29]], cols=[C.good,C.acc,C.mut];
+ [[0,'judged against 0'],[370,'judged against E[R] = −0.29']].forEach(([ox,t],j)=>{ s+=T(ox+175,16,t,{b:true});
+  pts.forEach(([a,r],i)=>{ const adv=j? r+0.29 : r, x=ox+60+i*105, h=adv*180; s+=`<rect x="${x}" y="${h<0?90:90-h}" width="50" height="${Math.abs(h)||1}" fill="${cols[i]}" opacity=".8"/>`+T(x+25,160,`a=${a}`,{size:11,col:C.mut})+T(x+25,h<0?90-h+14:90-h-5,(adv>0?'+':'')+adv.toFixed(2),{size:11}); });
+  s+=L([[ox+40,90],[ox+360,90]],{col:C.fg,sw:1}); }); return s; })());
+predict('pr-bl','batch size 1, which baseline gives the fewest wrong-sign gradient estimates?',['none','b = E[R]','b = −1.0'],1,
+ 'b = E[R] centres the reward: 7.6 % wrong sign instead of 50 %. b = −1.0 is a constant too, so the average is still right, but it is far from the typical reward: the spread grows from 2.36 to 3.49, worse than no baseline at all.');
+const astar=0.1, mu0=0.6, sg=0.2;
+bind(['blm','blb'],v=>{ const b=[0,-0.29,-1.0][+v.blm], est=[];
+ for(let k=0;k<2000;k++){ let g=0; for(let j=0;j<v.blb;j++){ const a=mu0+sg*randn(); g+=(-((a-astar)**2)-b)*(a-mu0)/(sg*sg);} est.push(g/v.blb); }
+ const lo=-8,hi=6,nb=28,h=Array(nb).fill(0); est.forEach(g=>{ const i=Math.floor((Math.max(lo,Math.min(hi-1e-9,g))-lo)/(hi-lo)*nb); h[i]++; });
+ bars('bl-h',h,{labels:h.map((_,i)=>i%4==0?(lo+i*(hi-lo)/nb).toFixed(0):''),cols:h.map((_,i)=>lo+(i+.5)*(hi-lo)/nb>0?C.acc:C.blue),xl:'gradient estimate (true value −1.0)',fmtv:()=>'',h:200});
+ const m=est.reduce((a,b)=>a+b,0)/est.length, sd=Math.sqrt(est.reduce((a,b)=>a+(b-m)**2,0)/est.length), wr=est.filter(g=>g>0).length/est.length;
+ $('bl-t').textContent=`mean ${m.toFixed(2)} (true −1.00)   sd ${sd.toFixed(2)}   wrong sign (orange) ${(100*wr).toFixed(1)} %`; });
+</script></body></html>

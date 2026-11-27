@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6 · GAE</title><link rel="stylesheet" href="assets/course.css"></head><body><main>
+<h1>6 · GAE</h1><p class="sub">n-step returns, the λ dial, and why a time-out is not a crash.</p><nav id="nav"></nav>
+<section><h2>Two estimates, two flaws<span class="sl">the problem</span></h2>
+<div class="split"><div><p class="lead">Page 5 needs A = G − V. Page 2 gave two ways to estimate how good an outcome was:</p><div class="scroll"><table class="props"><tr><th></th><th>Monte Carlo: G<sub>t</sub> − V(s<sub>t</sub>)</th><th>one-step TD: δ<sub>t</sub></th></tr><tr><td>uses</td><td>all real rewards to the end</td><td>one real reward + V(s<sub>t+1</sub>)</td></tr><tr><td>bias</td><td>none</td><td>as wrong as V is</td></tr><tr><td>variance</td><td>high: hundreds of random rewards</td><td>low: one random reward</td></tr><tr><td>needs</td><td>the episode end (up to 1200 steps)</td><td>one step</td></tr></table></div><p>Your rollouts are only <b>64 steps</b> per env per iteration, and episodes last up to 1200. Pure Monte Carlo is not even available. We need something in between, with a dial.</p></div><div><div class='read'>rollout per iteration:   64 envs × 64 steps = 4096 samples
+episode length:          up to 1200 steps (40 s)
+→ most rollouts end mid-episode: the rest of the return must come from V</div></div></div>
+</section>
+<section><h2>n-step advantages<span class="sl">derivation</span></h2>
+<div class="split"><div><p>Trust n real rewards, then hand over to the critic:</p><div class='eq'>A<sup>(n)</sup><sub>t</sub> = r<sub>t</sub> + γr<sub>t+1</sub> + … + γ<sup>n−1</sup>r<sub>t+n−1</sub> + γ<sup>n</sup>V(s<sub>t+n</sub>) − V(s<sub>t</sub>)</div><p>Write each reward with its TD error, r<sub>k</sub> = δ<sub>k</sub> − γV(s<sub>k+1</sub>) + V(s<sub>k</sub>). The V terms cancel in pairs (a telescoping sum):</p><div class='eq'>A<sup>(n)</sup><sub>t</sub> = δ<sub>t</sub> + γδ<sub>t+1</sub> + … + γ<sup>n−1</sup>δ<sub>t+n−1</sub></div><p>n = 1 is TD, n = ∞ is Monte Carlo. Small n: low variance, more bias. Large n: the opposite.</p></div><div><p><b>GAE</b> does not pick one n. It averages all of them with geometrically decaying weights (1 − λ)λ<sup>n−1</sup>:</p><div class='eq'>A<sup>GAE</sup><sub>t</sub> = (1−λ) Σ<sub>n≥1</sub> λ<sup>n−1</sup> A<sup>(n)</sup><sub>t</sub>
+         = Σ<sub>k≥0</sub> (γλ)<sup>k</sup> δ<sub>t+k</sub></div><p>The second line follows by plugging in the δ form and summing the geometric series. One dial, λ:</p>
+<ul><li>λ = 0: A = δ<sub>t</sub>, pure TD.</li><li>λ = 1: A = Σ γ<sup>k</sup>δ<sub>t+k</sub> = G<sub>t</sub> − V(s<sub>t</sub>), pure Monte Carlo.</li></ul></div></div>
+</section>
+<section><h2>Break it: how far does the credit reach?<span class="sl">interactive</span></h2>
+<div class="split"><div><p>The weight GAE puts on the TD error k steps ahead is (γλ)<sup>k</sup>. Move λ and watch how far into the future an action is still held responsible.</p><div id="pr-gae"></div><p class='small'>Your config: γ = 0.99, λ = 0.95, so γλ = 0.9405. Effective horizon 1/(1 − γλ) = 16.8 steps = 0.56 s. Half of the total weight sits in the first 11.3 steps.</p></div><div><div class='widget'><div class='ctl'><label>λ <input type="range" id="gl" min="0" max="1" step="0.01" value="0.95"><output id="gl-o"></output></label><label>γ <input type="range" id="gg" min="0.9" max="0.999" step="0.001" value="0.99"><output id="gg-o"></output></label></div><div id='gae-c'></div><div class='read' id='gae-t'></div></div></div></div>
+</section>
+<section><h2>Computing it backwards<span class="sl">the rsl_rl loop</span></h2>
+<div class="split"><div><p>The sum over the future is computed in one backward pass over the rollout, using the recursion</p><div class='eq'>A<sub>t</sub> = δ<sub>t</sub> + γλ·(1 − done<sub>t</sub>)·A<sub>t+1</sub>
+return target<sub>t</sub> = A<sub>t</sub> + V(s<sub>t</sub>)</div><p>Step through a 10-step rollout of one env. It contains one <b>time-out</b> and one <b>off-track</b> termination. Toggle the time-out bootstrap to see what it protects.</p></div><div><div class='widget'><div class='ctl'><label><input type='checkbox' id='gb' checked> bootstrap time-outs (rsl_rl does)</label></div><div id='gb-tl'></div><div id='gb-f'></div><div class='read' id='gb-t'></div></div></div></div>
+</section>
+<section><h2>Time-outs are not failures<span class="sl">the bootstrap</span></h2>
+<div class="split"><div><p>An episode stopped at 40 s did not fail; the car could have kept going. If the loop treated it like off_track, the last steps would get V(s′) = 0: "the future is worth nothing". The policy would learn that driving well near the time limit is pointless.</p>
+<p>rsl_rl fixes this when storing the transition: on a time-out it adds the critic's value of the current state to the reward,</p><div class='eq'>r<sub>t</sub> ← r<sub>t</sub> + γ·V(s<sub>t</sub>)·time_out<sub>t</sub></div><p>so the cut-off future is replaced by its estimate, and the GAE loop can then treat every done the same way.</p></div><div><div class="why"><b>Why λ = 0.95?</b> A short horizon (λ small) trusts the critic heavily; while V is still wrong, every advantage inherits its error. In the mini-PPO of page 11, λ = 0 reaches return 131 instead of 144 (5 seeds), with 11 % of samples clipped instead of 2 %. λ = 0.95–0.98 is the common range: almost Monte Carlo over ~0.5 s, then the critic.</div><div class="anchor"><b>In the project</b><ul style="margin:6px 0 0;padding-left:20px"><li><code>rsl_rl/algorithms/ppo.py:154</code>: time_outs: rewards += γ · values · time_out</li><li><code>rsl_rl/algorithms/ppo.py:178</code>: last step of the rollout: bootstrap from V of the next observation</li><li><code>rsl_rl/algorithms/ppo.py:182</code>: δ = r + (1 − done)·γ·V(s′) − V(s)</li><li><code>rsl_rl/algorithms/ppo.py:184</code>: A = δ + (1 − done)·γλ·A_next</li><li><code>f1_racer_rl/src/f1_racer_rl/tasks/f1_racer/config/f1_car/agents/rsl_rl_ppo_cfg.py</code>: gamma = 0.99, lam = 0.95</li></ul></div></div></div>
+</section>
+
+<div class="pn" id="pn"></div></main>
+<script src="assets/course.js"></script>
+<script>
+nav('06-gae');
+predict('pr-gae','with your γ = 0.99 and λ = 0.95, roughly how far ahead does an action still get credit?',['2 steps','17 steps (0.56 s)','200 steps (7 s)'],1,
+ 'The weights (γλ)^k decay with γλ = 0.9405: effective horizon 1/(1 − 0.9405) = 16.8 steps. Beyond about 2 s (60 steps) the weight is under 3 %: the critic carries the rest.');
+bind(['gl','gg'],v=>{ const q=v.gl*v.gg, pts=[...Array(61).keys()].map(k=>[k,q**k]);
+ chart('gae-c',[{pts,col:C.blue,label:'weight on δ(t+k)'}],{xmin:0,xmax:60,ymin:0,ymax:1,xl:'k steps ahead (30 per second)',h:220,vlines:q<1?[{x:Math.min(60,1/(1-q)),label:'horizon',col:C.acc}]:[]});
+ const H=q<1?1/(1-q):Infinity, half=q>0&&q<1?Math.log(0.5)/Math.log(q):0;
+ $('gae-t').textContent=`γλ = ${q.toFixed(4)}   effective horizon ${isFinite(H)?H.toFixed(1)+' steps = '+(H/30).toFixed(2)+' s':'∞ (Monte Carlo)'}   half the weight within ${half.toFixed(1)} steps`; });
+const rs=[0.9,0.85,0.95,0.9,0.8,0.9,0.6,0.3,0.9,0.95], vs=[14,13.5,13.8,14,13,13.6,9,4,13,13.5], vnext=13.9;
+const term=[0,0,0,0,1,0,0,1,0,0].map(Boolean), tout=[0,0,0,0,1,0,0,0,0,0].map(Boolean);
+// step 4: time-out (episode reached 40 s); step 7: off-track; step 9: end of rollout
+let gl=[];
+function gae(boot){ const g=.99,l=.95, n=rs.length, A=Array(n), d=Array(n); let a=0;
+ for(let k=n-1;k>=0;k--){ const r=rs[k]+(boot&&tout[k]?g*vs[k]:0); const vN=k==n-1?vnext:vs[k+1]; const nt=term[k]?0:1;
+  d[k]=r+nt*g*vN-vs[k]; a=d[k]+nt*g*l*a; A[k]=a; gl.push(k); } return {A,d}; }
+let G=null;
+const gt=timeline('gb-tl',()=>11,k=>{ const s=10-k; let o=''; const W=720,X=i=>40+i*66;
+ for(let i=0;i<10;i++){ const done=i>=s, col=term[i]?(tout[i]?C.blue:C.acc):C.fg;
+  o+=R(X(i),20,58,46,{col,fill:done?C.tint:'#fff'})+T(X(i)+29,38,`t=${i}`,{b:true,size:11})+T(X(i)+29,56,`r ${rs[i]}`,{size:10.5,col:C.mut});
+  o+=T(X(i)+29,84,`V ${vs[i]}`,{size:10.5,col:C.mut});
+  if(done) o+=T(X(i)+29,104,`δ ${G.d[i].toFixed(2)}`,{size:10.5})+T(X(i)+29,122,`A ${G.A[i].toFixed(2)}`,{size:11,b:true,col:G.A[i]<0?C.acc:C.good});
+  if(term[i]) o+=T(X(i)+29,146,tout[i]?'time-out':'off-track',{size:10.5,col});
+ }
+ svg('gb-f',W,155,o);
+ $('gb-t').textContent= k==0?'Start at the last step (t = 9) and walk backwards.':`computed t = ${s}: δ = ${G.d[s].toFixed(2)}, A = ${G.A[s].toFixed(2)}`+(tout[s]?($('gb').checked?'   time-out: reward got +γ·V(s) = +'+(0.99*vs[s]).toFixed(2)+', the future is estimated, not zeroed':'   time-out treated as failure: the future counts as 0, A collapses'):term[s]?'   off-track: no future, the chain restarts here':'');
+ return k==0?'nothing computed yet':`step back to t = ${s}`; },{ms:500});
+bind(['gb'],v=>{ G=gae(v.gb); gt.reset(); });
+</script></body></html>

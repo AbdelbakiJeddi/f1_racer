@@ -229,7 +229,7 @@ key("Every PPO update starts as a policy-gradient step. Everything else in PPO c
 b += deep("why ∇π = π·∇log π, and why E[∇log π] = 0", """<p>From calculus: ∇log f = ∇f / f, so ∇f = f·∇log f. Applied to π<sub>θ</sub>(a) this gives the trick.</p>
 <p>A useful identity follows: E<sub>a∼π</sub>[∇log π(a)] = ∫ ∇π(a) da = ∇∫ π(a) da = ∇1 = 0. The score has zero mean. So subtracting any constant b from R does not change the expected gradient:</p>"""+
 eq("E[ (R − b)·∇log π ] = E[ R·∇log π ] − b·0")+
-"""<p>…but it can strongly reduce the variance. With b = E[R], the batch-1 estimate in the toy problem drops from std 2.37 to 1.75, and from 51 % to 7 % wrong-sign. That is the <b>baseline</b>, page 5, and V(s) is the natural choice for b.</p>""")
+"""<p>…but it can strongly reduce the variance. With b = E[R], the batch-1 estimate in the toy problem drops from std 2.36 to 1.54, and from 50 % to 7.6 % wrong-sign. That is the <b>baseline</b>, page 5, and V(s) is the natural choice for b.</p>""")
 
 s4 = r'''
 svg('chain',640,140, box(10,45,90,50,['θ','weights'],{col:C.good})+L([[100,70],[136,70]],{arrow:true,col:C.good})+box(140,45,110,50,['π_θ(a|s)','action prob.'],{col:C.good})+L([[250,70],[286,70]],{arrow:true,col:C.acc})+
