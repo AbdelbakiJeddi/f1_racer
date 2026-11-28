@@ -1,7 +1,7 @@
 """Test trained F1 Racer policy on a new unseen procedural track for a single full lap.
 
 Usage:
-    python scripts/test_single_lap.py --track_type organic --seed 123 --viz kit
+    python scripts/eval/test_single_lap.py --track_type organic --seed 123 --viz kit
 
 Options:
     --track_type    : Track style: organic, wavy_circle, circuit (default: organic)

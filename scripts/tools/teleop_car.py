@@ -1,7 +1,7 @@
 """Interactive manual keyboard teleoperation for the F1 Leatherback car in Isaac Lab.
 
 Usage:
-    python scripts/teleop_car.py
+    python scripts/tools/teleop_car.py
 
 Controls (active inside the 3D simulation window):
     W / UP          : Throttle Forward (accelerate smoothly)

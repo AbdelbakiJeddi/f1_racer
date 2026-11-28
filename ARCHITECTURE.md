@@ -68,10 +68,11 @@ f1_racer/
 │               ├── events.py      # Class: CarEvents (reset pose onto track)
 │               └── track_oracle.py# Class: TrackOracle
 │
-└── scripts/                       # Custom evaluation & teleop entry points
-    ├── teleop_car.py              # Interactive keyboard driving (uses KeyboardTeleop)
-    ├── test_single_lap.py         # Full lap evaluation on new procedural tracks (uses SingleLapEvaluator)
-    └── test_vision_pipeline_live.py # Diagnostic vision verification (uses VisionPipelineTester)
+└── scripts/
+    ├── data/                      # record_cnn_dataset.py (frames + oracle labels), preview_tracks.py
+    ├── train/                     # train_cnn.py (CNN track-state estimator, benchmarked vs detector)
+    ├── eval/                      # test_single_lap.py (SingleLapEvaluator), test_top_speed.py
+    └── tools/                     # teleop_car.py (KeyboardTeleop)
 ```
 
 ---

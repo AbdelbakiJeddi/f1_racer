@@ -1,7 +1,7 @@
 """Draw a grid of procedural tracks (top-down) to pick a seed. No Isaac Sim needed.
 
 Run (from f1_racer/):
-    f1_racer_rl/.venv/bin/python scripts/preview_tracks.py --track_type f1 --seeds 0-11
+    f1_racer_rl/.venv/bin/python scripts/data/preview_tracks.py --track_type f1 --seeds 0-11
 Output: outputs/track_preview_<type>.png
 """
 
@@ -15,7 +15,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from leatherback_racer.track.procedural import ProceduralTrack, TrackConfig  # noqa: E402
 

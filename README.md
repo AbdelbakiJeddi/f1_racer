@@ -111,7 +111,7 @@ uv run --extra isaacsim isaaclab play \
 From the repository root:
 
 ```bash
-uv run --project f1_racer_rl --extra isaacsim python scripts/test_single_lap.py \
+uv run --project f1_racer_rl --extra isaacsim python scripts/eval/test_single_lap.py \
   --track_type organic \
   --seed 123 \
   --viz kit
@@ -121,7 +121,7 @@ Options:
 
 | Flag | Description |
 | --- | --- |
-| `--track_type` | `organic`, `wavy_circle`, or `circuit` (default: `organic`) |
+| `--track_type` | `organic`, `wavy_circle`, `circuit`, or `f1` (default: `organic`) |
 | `--seed` | Procedural track seed (default: `123`) |
 | `--radius` | Base track radius in metres (default: `13.0`) |
 | `--amplitude` | Curve amplitude in metres (default: `2.2`) |
@@ -134,7 +134,7 @@ Generated tracks and the evaluation snapshot are saved under `outputs/eval_track
 ### Manual driving
 
 ```bash
-uv run --project f1_racer_rl --extra isaacsim python scripts/teleop_car.py
+uv run --project f1_racer_rl --extra isaacsim python scripts/tools/teleop_car.py
 ```
 
 Controls, after clicking inside the 3D viewport:
@@ -148,14 +148,16 @@ Controls, after clicking inside the 3D viewport:
 | `Space` | Handbrake |
 | `R` | Reset to the start line |
 
-### Vision diagnostics
+### CNN vision (branch `cnn-vision`)
 
 ```bash
-uv run --project f1_racer_rl --extra isaacsim python scripts/test_vision_pipeline_live.py --steps 30
+# record frames + oracle labels, one procedural f1 track per run
+f1_racer_rl/.venv/bin/python scripts/data/record_cnn_dataset.py --track_seed 0 --visualizer none
+# train on tracks 0-6, validate on 7, test on unseen 100-101; prints CNN vs detector
+f1_racer_rl/.venv/bin/python scripts/train/train_cnn.py
 ```
 
-This renders the camera, runs the boundary segmentation, compares vision errors against the track oracle, and
-saves a four-panel dashboard to `outputs/vision_pipeline_dashboard.png`.
+Other tools: `scripts/data/preview_tracks.py` (top-down track seeds, no Isaac), `scripts/eval/test_top_speed.py` (speed limit sweep).
 
 ### TensorBoard
 
@@ -189,9 +191,10 @@ f1_racer/
 ├── assets/                         # README screenshots
 ├── pyproject.toml                  # leatherback-racer package
 ├── scripts/
-│   ├── teleop_car.py               # Keyboard driving + live vision HUD
-│   ├── test_single_lap.py          # Unseen-track lap evaluation
-│   └── test_vision_pipeline_live.py
+│   ├── data/                       # record_cnn_dataset.py, preview_tracks.py
+│   ├── train/                      # train_cnn.py
+│   ├── eval/                       # test_single_lap.py, test_top_speed.py
+│   └── tools/                      # teleop_car.py
 ├── src/leatherback_racer/
 │   ├── evaluation/                 # Checkpoint loading, lap evaluation, diagnostics
 │   ├── teleop/                     # Keyboard input

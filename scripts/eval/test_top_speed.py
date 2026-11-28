@@ -4,9 +4,9 @@ Each level starts from rest, so distance stays bounded (~v * hold_s) on the 500 
 Only the rollover termination is kept; off-track and time-out are disabled so a failure means physics.
 
 Run (from f1_racer/), Isaac Sim window with chase camera:
-    f1_racer_rl/.venv/bin/python scripts/test_top_speed.py --visualizer kit --real_time
+    f1_racer_rl/.venv/bin/python scripts/eval/test_top_speed.py --visualizer kit --real_time
 No window, numbers only:
-    f1_racer_rl/.venv/bin/python scripts/test_top_speed.py --visualizer none
+    f1_racer_rl/.venv/bin/python scripts/eval/test_top_speed.py --visualizer none
 """
 
 from __future__ import annotations
@@ -109,7 +109,7 @@ def main() -> None:
     ok = [r for r in rows if r["status"] == "ok"]
     print(f"\nhighest clean level: {ok[-1]['cmd']:.1f} m/s (steady {ok[-1]['steady']:.2f})" if ok
           else "\nno clean level")
-    out = Path(__file__).resolve().parents[1] / "outputs/top_speed_results.npy"
+    out = Path(__file__).resolve().parents[2] / "outputs/top_speed_results.npy"
     out.parent.mkdir(parents=True, exist_ok=True)
     np.save(out, np.array([[r["cmd"], r["steady"], r["peak"], r["ratio"], r["tilt"]] for r in rows]))
     print(f"saved {out}")
