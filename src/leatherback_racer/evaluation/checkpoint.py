@@ -15,7 +15,7 @@ class CheckpointLoader:
     """Manages loading and restoring trained policy weights from checkpoints."""
 
     @staticmethod
-    def find_latest(log_dir: str = "logs/rsl_rl/f1_racer_leatherback") -> str:
+    def find_latest(log_dir: str = "f1_racer_rl/logs/rsl_rl/f1_racer_leatherback") -> str:
         """Finds the most recent model_*.pt checkpoint in the given directory tree."""
         log_dir = str(resolve_project_path(log_dir))
         pattern = os.path.join(log_dir, "*", "*.pt")
