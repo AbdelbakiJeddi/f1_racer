@@ -47,6 +47,9 @@ parser.add_argument(
 parser.add_argument(
     "--no_show_vision", dest="show_vision", action="store_false", help="Disable the live vision HUD window."
 )
+parser.add_argument("--record_video", type=str, default=None,
+                    help="If set, writes the HUD frames to this mp4 path (e.g. outputs/eval_track/lap.mp4).")
+parser.add_argument("--video_fps", type=int, default=30, help="Playback FPS for the recorded HUD video.")
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
 
@@ -132,6 +135,7 @@ def main():
         enable_display=args_cli.show_vision,
     )
     last_hud_frame = None
+    video_writer = None  # lazily opened once we know the HUD frame size
 
     # Load Trained Policy
     policy = CheckpointLoader.load_actor_policy(ckpt_path, device=str(device))
@@ -223,6 +227,16 @@ def main():
             }
             last_hud_frame = hud.update(raw_rgb, detection_details, telemetry=telemetry_data, wait_ms=1)
 
+            # Record HUD frames to mp4 (opens the writer on the first frame so size matches)
+            if args_cli.record_video and last_hud_frame is not None:
+                if video_writer is None:
+                    os.makedirs(os.path.dirname(args_cli.record_video) or ".", exist_ok=True)
+                    h, w = last_hud_frame.shape[:2]
+                    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+                    video_writer = cv2.VideoWriter(args_cli.record_video, fourcc, args_cli.video_fps, (w, h))
+                    print(f"  🎥 Recording HUD to {args_cli.record_video} at {args_cli.video_fps} FPS ({w}x{h})")
+                video_writer.write(last_hud_frame)
+
             if step_count % 15 == 0:
                 elapsed_s = step_count * env.unwrapped.step_dt
                 print(
@@ -279,6 +293,10 @@ def main():
             snapshot_path = "outputs/eval_track/single_lap_vision_hud.png"
             cv2.imwrite(snapshot_path, last_hud_frame)
             print(f"  📸 Saved high-resolution Vision HUD snapshot to: {snapshot_path}")
+
+        if video_writer is not None:
+            video_writer.release()
+            print(f"  🎥 Saved HUD video to: {args_cli.record_video}")
 
         hud.close()
         env.close()
