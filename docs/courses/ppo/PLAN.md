@@ -4,7 +4,6 @@ Built with the `course-maker` skill (v2). Separate pages, full-width text|figure
 Shared: `assets/course.css`, `assets/course.js` (nav, predict, timeline engine, chart, bars), `assets/run.js` (TensorBoard export of run `2026-11-25_01-11-15_wheel-limit_vision-memory_center-heading`).
 Page sources: `_build/` (lib2.py helpers; q0 = pages 0–1, q1 = 2–4, q2 = 5–8, q3 = 9–15, qi = index). `assets/minippo.js` = in-page PPO used by pages 11 and 13.
 Rebuild: `cd _build && for f in q0 q1 q2 q3 qi; do python3 $f.py; done`.
-`draft-v1/` = first short version, kept for reference only.
 
 | # | File | Notion | Status |
 |---|---|---|---|

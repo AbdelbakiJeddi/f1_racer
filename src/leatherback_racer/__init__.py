@@ -1,6 +1,6 @@
 """Leatherback Autonomous Racer: Core perception, track geometry, control, and evaluation."""
 
-from .evaluation import CheckpointLoader, LapMetrics, SingleLapEvaluator, VisionPipelineTester
+from .evaluation import CheckpointLoader, LapMetrics, SingleLapEvaluator
 from .teleop import KeyboardTeleop
 from .track import ProceduralTrack, TrackConfig, TrackOracle
 from .vision import BatchedVisionTrackDetector, TrackDetector, TrackVisionHUD
@@ -20,5 +20,4 @@ __all__ = [
     "CheckpointLoader",
     "SingleLapEvaluator",
     "LapMetrics",
-    "VisionPipelineTester",
 ]

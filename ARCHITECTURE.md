@@ -10,7 +10,9 @@ This document outlines the reorganized, class-oriented architecture of the **Lea
 f1_racer/
 ├── README.md                      # Project overview, setup & command reference
 ├── ARCHITECTURE.md                # System design and class hierarchy (this file)
+├── MISSION.md                     # Why this project exists
 ├── assets/                        # README screenshots
+├── docs/                          # Learning material (labs, courses, presentation)
 ├── pyproject.toml                 # Package definition for 'leatherback-racer'
 │
 ├── src/leatherback_racer/         # Core Python library (Vision, Track, Control, Evaluation)
@@ -20,6 +22,7 @@ f1_racer/
 │   ├── vision/                    # Perception & Visualization
 │   │   ├── __init__.py            # Exports: TrackDetector, TrackVisionHUD
 │   │   ├── track_detector.py      # Class: TrackDetector / BatchedVisionTrackDetector
+│   │   ├── cnn.py                 # Class: TrackCNN (supervised track-state estimator)
 │   │   └── hud_visualizer.py      # Class: TrackVisionHUD
 │   │
 │   ├── track/                     # Procedural Generation & Analytical Geometry
@@ -31,15 +34,10 @@ f1_racer/
 │   │   ├── __init__.py            # Exports: KeyboardTeleop
 │   │   └── keyboard.py            # Class: KeyboardTeleop
 │   │
-│   ├── evaluation/                # Checkpoint loading, evaluation, & metrics
-│   │   ├── __init__.py            # Exports: CheckpointLoader, SingleLapEvaluator, LapMetrics, VisionPipelineTester
-│   │   ├── checkpoint.py          # Class: CheckpointLoader
-│   │   ├── lap_evaluator.py       # Classes: SingleLapEvaluator, LapMetrics
-│   │   └── vision_tester.py       # Class: VisionPipelineTester
-│   │
-│   └── arena/                     # Backward-compatibility alias to track/
-│       ├── __init__.py
-│       └── procedural_track.py
+│   └── evaluation/                # Checkpoint loading, evaluation, & metrics
+│       ├── __init__.py            # Exports: CheckpointLoader, SingleLapEvaluator, LapMetrics
+│       ├── checkpoint.py          # Class: CheckpointLoader
+│       └── lap_evaluator.py       # Classes: SingleLapEvaluator, LapMetrics
 │
 ├── f1_racer_rl/                   # Isaac Lab Task Extension
 │   ├── README.md                  # Task package install/run notes
@@ -70,7 +68,7 @@ f1_racer/
 │
 └── scripts/
     ├── data/                      # record_cnn_dataset.py (frames + oracle labels), preview_tracks.py
-    ├── train/                     # train_cnn.py (CNN track-state estimator, benchmarked vs detector)
+    ├── train/                     # train_cnn.py, eval_cnn.py, viz_features.py (CNN track-state estimator)
     ├── eval/                      # test_single_lap.py (SingleLapEvaluator), test_top_speed.py
     └── tools/                     # teleop_car.py (KeyboardTeleop)
 ```
@@ -101,7 +99,6 @@ f1_racer/
 - **`CheckpointLoader`**: Utility for locating latest model weights and restoring actor MLP networks.
 - **`SingleLapEvaluator`**: Procedural track generator, evaluator, and runner for single-lap benchmarks.
 - **`LapMetrics`**: Dataclass tracking lap time, average speed, max speed, lateral/heading errors, and lane-keeping percentage.
-- **`VisionPipelineTester`**: Automated live simulation tester and 4-panel diagnostic dashboard generator.
 
 ### E. Markov Decision Process (`f1_racer_rl.tasks.f1_racer.mdp`)
 - **`CarObservations`**:

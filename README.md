@@ -187,23 +187,28 @@ For class responsibilities and data flow, see [`ARCHITECTURE.md`](ARCHITECTURE.m
 ```text
 f1_racer/
 ├── README.md
-├── ARCHITECTURE.md
+├── ARCHITECTURE.md                 # System design and class hierarchy
+├── MISSION.md                      # Why this project exists
 ├── assets/                         # README screenshots
 ├── pyproject.toml                  # leatherback-racer package
+├── docs/                           # Learning material
+│   ├── labs/                       # 00–08 notebooks + lanedet teaching package
+│   ├── courses/cnn/                # CNN course plan and design notes
+│   ├── courses/ppo/                # Interactive PPO course (16 pages)
+│   └── presentation/               # Detector demo pages
 ├── scripts/
 │   ├── data/                       # record_cnn_dataset.py, preview_tracks.py
-│   ├── train/                      # train_cnn.py
+│   ├── train/                      # train_cnn.py, eval_cnn.py, viz_features.py
 │   ├── eval/                       # test_single_lap.py, test_top_speed.py
 │   └── tools/                      # teleop_car.py
 ├── src/leatherback_racer/
-│   ├── evaluation/                 # Checkpoint loading, lap evaluation, diagnostics
+│   ├── evaluation/                 # Checkpoint loading, lap evaluation
 │   ├── teleop/                     # Keyboard input
 │   ├── track/                      # Procedural tracks and analytical oracle
-│   ├── vision/                     # Boundary detector and HUD
-│   └── arena/                      # Backward-compatible alias for track
-└── f1_racer_rl/
-    ├── README.md                   # Task package notes
-    ├── pyproject.toml              # Isaac Lab extension and uv sources
+│   └── vision/                     # Detector, CNN estimator, HUD
+└── f1_racer_rl/                    # Isaac Lab task package (own venv)
+    ├── README.md
+    ├── pyproject.toml
     └── src/f1_racer_rl/
         ├── assets/                 # Leatherback USD, track USD/NPZ data
         └── tasks/f1_racer/
@@ -211,7 +216,19 @@ f1_racer/
             └── mdp/                # Observations, rewards, events, terminations
 ```
 
-Generated at runtime and intentionally not committed: `logs/`, `outputs/`, and `f1_racer_rl/.venv/`.
+Two environments are in play:
+
+| venv | Used for |
+| --- | --- |
+| `.venv/` (root) | Offline tools: CNN training/evaluation, dataset checks, notebooks |
+| `f1_racer_rl/.venv/` | Isaac Sim / Isaac Lab: training, play, lap evaluation |
+
+Generated at runtime and intentionally not committed: `outputs/`, `f1_racer_rl/logs/`, and both
+`.venv/` directories.
+
+Learning material lives under `docs/`: the [detector labs](docs/labs/00_start_here.ipynb), the
+[PPO course](docs/courses/ppo/index.html), the [CNN plan](docs/courses/cnn/PLAN.md), and the
+[detector presentation](docs/presentation/index.html).
 
 ## Troubleshooting
 
