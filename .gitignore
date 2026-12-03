@@ -106,3 +106,6 @@ isaacsim/scenes/
 # Local skill caches (vendored from skills-lock.json)
 .claude/
 .agents/
+
+# Local symlink to the Isaac Lab checkout (see README)
+/IsaacLab
